@@ -1,0 +1,56 @@
+# UniverSeg Prediction Configuration
+# Edit this file to set up your support and query cases, then run universeg-predict.ipynb
+
+# Paths (relative to UniverSeg folder)
+slices_dir: "./data/slices"
+checkpoint: "checkpoints/universeg_v1_nf64_ss64_STA.pt"
+output_dir: "./output"
+
+# Support set: cases used as labeled examples (must NOT overlap with query)
+# Slices with tumor are picked from these cases
+support_case_ids:
+  - BraTS2021_00000
+  - BraTS2021_00002
+  - BraTS2021_00003
+  - BraTS2021_00005
+  - BraTS2021_00006
+  - BraTS2021_00008
+  - BraTS2021_00009
+  - BraTS2021_00011
+  - BraTS2021_00012
+  - BraTS2021_00014
+
+# Query: cases to segment (different from support)
+query_case_ids:
+  - BraTS2021_00016
+  - BraTS2021_00017
+  - BraTS2021_00018
+  - BraTS2021_00019
+  - BraTS2021_00020
+  - BraTS2021_00021
+  - BraTS2021_00022
+  - BraTS2021_00024
+  - BraTS2021_00025
+  - BraTS2021_00026
+  - BraTS2021_00495
+  - BraTS2021_00621
+  - Medullo_001
+  - Medullo_002
+  - Medullo_003
+  - Medullo_004
+
+# Support configs to compare: run segmentation for each (e.g. 3, 5, 10)
+# Use a list to compare multiple, or a single int for one config
+n_support_cases: [3, 5, 10]
+
+# Support slices by position ratio (0–1) so same relative position regardless of slice count.
+# For each ratio we include that slice plus the one before and after (e.g. 0.25 = quarter of volume).
+# If omitted, falls back to slices_per_case (tumor-based, fixed count).
+support_slice_ratios: [0.25, 0.4, 0.5, 0.6, 0.75]
+slices_per_case: 10   # used only when support_slice_ratios is not set
+
+# Output options
+save_predictions: true
+save_comparison_image: true
+# Slices to visualize: list of indices or fractions 0–1 (e.g. 0.25 = 25% of volume)
+viz_slice_indices: [0.25, 0.5, 0.75]

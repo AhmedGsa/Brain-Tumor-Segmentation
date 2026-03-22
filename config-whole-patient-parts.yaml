@@ -1,0 +1,52 @@
+# UniverSeg Whole-Patient Per-Part (BraTS subregions) Configuration
+# Segments each tumor part separately: 1=necrosis, 2=edema, 4=enhancing tumor.
+# Run universeg-predict-whole-patient-parts.ipynb
+# Requires re-running brats-slice-pipeline.ipynb so npz files contain masks_1, masks_2, masks_4.
+
+# Paths
+slices_dir: "./data/slices"
+checkpoint: "checkpoints/universeg_v1_nf64_ss64_STA.pt"
+output_dir: "./output_parts"
+
+# Tumor parts to segment (BraTS labels: 1=necrosis, 2=edema, 4=enhancing)
+tumor_parts: ["1", "2", "4"]
+
+# Support: same as whole-patient (one or more patients, ratio per patient)
+support_patients:
+  - id: "BraTS2021_00002"
+    ratio: 0.34
+  - id: "BraTS2021_00005"
+    ratio: 0.33
+  - id: "BraTS2021_00008"
+    ratio: 0.33
+
+# Query patients to segment
+query_patient_ids:
+  - BraTS2021_00000
+  - BraTS2021_00003
+  - BraTS2021_00006
+  - BraTS2021_00009
+  - BraTS2021_00011
+  - BraTS2021_00012
+  - BraTS2021_00014
+  - BraTS2021_00016
+  - BraTS2021_00017
+  - BraTS2021_00018
+  - BraTS2021_00019
+  - BraTS2021_00020
+  - BraTS2021_00021
+  - BraTS2021_00022
+  - BraTS2021_00024
+  - BraTS2021_00025
+  - BraTS2021_00495
+  - BraTS2021_00621
+
+# Optional
+# max_support_slices: 80
+# slice_step: 1
+
+# Output
+save_predictions: true
+save_combined_label_volume: true   # one 3D volume with labels 0,1,2,4 (prediction)
+save_comparison_image: true
+viz_slice_indices: [0.25, 0.5, 0.75]

@@ -1,0 +1,50 @@
+# UniverSeg Per-Part with best sequence per region (multi-modality)
+# Each tumor part is predicted using the MRI sequence that best depicts it.
+# Run brats-slice-pipeline-multimodal.ipynb first to generate data/slices_flair, slices_t1ce, slices_t2.
+# Then run universeg-predict-whole-patient-parts-multimodal.ipynb
+
+slices_base: "./data"
+checkpoint: "checkpoints/universeg_v1_nf64_ss64_STA.pt"
+output_dir: "./output_parts_multimodal"
+
+# Tumor parts and best sequence per part (BraTS: flair, t1ce, t2)
+# Necrosis (1): T1ce. Edema (2): FLAIR. Enhancing (4): T1ce.
+part_modality:
+  "1": "t1ce"
+  "2": "flair"
+  "4": "t1ce"
+
+tumor_parts: ["1", "2", "4"]
+
+support_patients:
+  - id: "BraTS2021_00002"
+    ratio: 0.34
+  - id: "BraTS2021_00005"
+    ratio: 0.33
+  - id: "BraTS2021_00008"
+    ratio: 0.33
+
+query_patient_ids:
+  - BraTS2021_00000
+  - BraTS2021_00003
+  - BraTS2021_00006
+  - BraTS2021_00009
+  - BraTS2021_00011
+  - BraTS2021_00012
+  - BraTS2021_00014
+  - BraTS2021_00016
+  - BraTS2021_00017
+  - BraTS2021_00018
+  - BraTS2021_00019
+  - BraTS2021_00020
+  - BraTS2021_00021
+  - BraTS2021_00022
+  - BraTS2021_00024
+  - BraTS2021_00025
+  - BraTS2021_00495
+  - BraTS2021_00621
+
+save_predictions: true
+save_combined_label_volume: true
+save_comparison_image: true
+viz_slice_indices: [0.25, 0.5, 0.75]

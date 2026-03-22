@@ -1,0 +1,58 @@
+# UniverSeg Whole-Patient Support Configuration
+# Support = slices from one or more patients. Query = other patient(s).
+# Run universeg-predict-whole-patient.ipynb
+
+# Paths
+slices_dir: "./data/slices"
+checkpoint: "checkpoints/universeg_v1_nf64_ss64_STA.pt"
+output_dir: "./output"
+
+# Support: one or more patients; ratio = fraction of slices to use (evenly distributed along volume)
+# If only one patient, you can use support_patient_id instead (all slices).
+support_patients:
+  - id: "BraTS2021_00002"
+    ratio: 0.3   # 40% of slices
+  - id: "BraTS2021_00005"
+    ratio: 0.3   # 40% of slices
+  - id: "BraTS2021_00008"
+    ratio: 0.3   # 40% of slices
+  - id: "BraTS2021_00021"
+    ratio: 0.3   # 40% of slices
+# Legacy single-patient (all slices): set support_patient_id and omit support_patients
+# support_patient_id: "BraTS2021_00002"
+
+# Query: patient(s) to segment (different from support)
+query_patient_ids:
+  - BraTS2021_00000
+  - BraTS2021_00003
+  - BraTS2021_00006
+  - BraTS2021_00009
+  - BraTS2021_00011
+  - BraTS2021_00012
+  - BraTS2021_00014
+  - BraTS2021_00016
+  - BraTS2021_00017
+  - BraTS2021_00018
+  - BraTS2021_00019
+  - BraTS2021_00020
+  - BraTS2021_00021
+  - BraTS2021_00022
+  - BraTS2021_00024
+  - BraTS2021_00495
+  - BraTS2021_00621
+  - Medullo_001
+  - Medullo_002
+  - Medullo_003
+  - Medullo_004
+
+# Support set: prefer slices that contain tumor (more tumor than non-tumor slices)
+min_tumor_ratio: 0.8   # at least 80% of support slices must have tumor (mask > min_tumor_pixels)
+min_tumor_pixels: 80  # slice is "tumor" if mask.sum() > this
+
+# Optional: global cap on total support slices (applied after per-patient ratio selection)
+# max_support_slices: 80
+
+# Output
+save_predictions: true
+save_comparison_image: true
+viz_slice_indices: [0.25, 0.5, 0.75]
