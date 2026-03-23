@@ -1,0 +1,51 @@
+# UniverSeg - Cosine support with 2.5D context and 4 modalities
+# Run notebooks/universeg-predict-cosine-support-25d-4ch.ipynb
+
+# Base directory containing modality slice folders:
+#   slices_flair, slices_t1, slices_t1ce, slices_t2
+slices_base: "./data"
+
+# Optional (kept for compatibility with shared utilities)
+slices_dir: "./data/slices_flair"
+
+checkpoint: "checkpoints/universeg_v1_nf64_ss64_STA.pt"
+output_dir: "./output"
+
+# Support pool: all slices from these cases (cosine search over this pool)
+support_case_ids:
+  - BraTS2021_00002
+  - BraTS2021_00005
+  - BraTS2021_00008
+  - BraTS2021_00021
+
+query_case_ids:
+  - BraTS2021_00000
+  - BraTS2021_00003
+  - BraTS2021_00006
+  - BraTS2021_00009
+  - BraTS2021_00011
+  - BraTS2021_00012
+  - BraTS2021_00014
+  - BraTS2021_00016
+  - BraTS2021_00017
+  - BraTS2021_00018
+  - BraTS2021_00019
+  - BraTS2021_00020
+  - BraTS2021_00022
+  - BraTS2021_00024
+  - BraTS2021_00025
+  - BraTS2021_00026
+  - BraTS2021_00495
+  - BraTS2021_00621
+
+# Per-slice support: k closest by cosine (on fused 2.5D 4-modality image)
+n_closest: 115
+n_previous: 0
+
+# Ensure support has enough tumor examples
+min_tumor_ratio: 0.8
+min_tumor_pixels: 80
+
+save_predictions: true
+save_comparison_image: true
+viz_slice_indices: [0.25, 0.5, 0.75]
