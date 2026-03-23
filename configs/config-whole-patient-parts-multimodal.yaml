@@ -1,7 +1,7 @@
 # UniverSeg Per-Part with best sequence per region (multi-modality)
 # Each tumor part is predicted using the MRI sequence that best depicts it.
-# Run brats-slice-pipeline-multimodal.ipynb first to generate data/slices_flair, slices_t1ce, slices_t2.
-# Then run universeg-predict-whole-patient-parts-multimodal.ipynb
+# Run notebooks/brats-slice-pipeline-multimodal.ipynb first to generate data/slices_flair, slices_t1ce, slices_t2.
+# Then run notebooks/universeg-predict-whole-patient-parts-multimodal.ipynb
 
 slices_base: "./data"
 checkpoint: "checkpoints/universeg_v1_nf64_ss64_STA.pt"

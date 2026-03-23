@@ -1,6 +1,6 @@
 # UniverSeg Whole-Patient Support Configuration
 # Support = slices from one or more patients. Query = other patient(s).
-# Run universeg-predict-whole-patient.ipynb
+# Run notebooks/universeg-predict-whole-patient.ipynb
 
 # Paths
 slices_dir: "./data/slices"
@@ -35,9 +35,9 @@ query_patient_ids:
   - BraTS2021_00018
   - BraTS2021_00019
   - BraTS2021_00020
-  - BraTS2021_00021
   - BraTS2021_00022
   - BraTS2021_00024
+  - BraTS2021_00025
   - BraTS2021_00495
   - BraTS2021_00621
   - Medullo_001

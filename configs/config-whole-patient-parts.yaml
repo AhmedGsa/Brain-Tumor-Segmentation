@@ -1,7 +1,7 @@
 # UniverSeg Whole-Patient Per-Part (BraTS subregions) Configuration
 # Segments each tumor part separately: 1=necrosis, 2=edema, 4=enhancing tumor.
-# Run universeg-predict-whole-patient-parts.ipynb
-# Requires re-running brats-slice-pipeline.ipynb so npz files contain masks_1, masks_2, masks_4.
+# Run notebooks/universeg-predict-whole-patient-parts.ipynb
+# Requires re-running notebooks/brats-slice-pipeline.ipynb so npz files contain masks_1, masks_2, masks_4.
 
 # Paths
 slices_dir: "./data/slices"

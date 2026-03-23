@@ -1,19 +1,47 @@
 """
-UniverSeg prediction utilities.
-Used by universeg-predict.ipynb (user-friendly) and universeg-segmentation-test.ipynb.
+UniverSeg prediction utilities for notebooks and experiments.
 """
+
+from __future__ import annotations
 
 import numpy as np
 import cv2
 import torch
 from pathlib import Path
+from typing import Optional
 
-SLICES_DIR = Path(__file__).parent / "data" / "slices"
+_REPO_ROOT = Path(__file__).resolve().parent.parent
+SLICES_DIR = _REPO_ROOT / "data" / "slices"
 
 
-def load_model(checkpoint_path: str = "checkpoints/universeg_v1_nf64_ss64_STA.pt"):
+def repo_root() -> Path:
+    """Repository root (directory with setup.py), whether cwd is repo root or notebooks/."""
+    cwd = Path.cwd().resolve()
+    if (cwd / "setup.py").exists() and (cwd / "universeg").is_dir():
+        return cwd
+    parent = cwd.parent
+    if (parent / "setup.py").exists() and (parent / "universeg").is_dir():
+        return parent
+    return cwd
+
+
+def resolve_config_paths(config: dict, root: Optional[Path] = None) -> None:
+    """Resolve relative path fields in config against repo root (mutates config)."""
+    root = root or repo_root()
+    for k in ("slices_dir", "checkpoint", "output_dir", "slices_base"):
+        if k not in config or config[k] is None:
+            continue
+        val = config[k]
+        if isinstance(val, str) and not Path(val).is_absolute():
+            config[k] = str((root / val).resolve())
+
+
+def load_model(checkpoint_path: Optional[str] = None):
     """Load UniverSeg model. Returns (model, device)."""
     from universeg.model import UniverSeg
+
+    if checkpoint_path is None:
+        checkpoint_path = str(_REPO_ROOT / "checkpoints" / "universeg_v1_nf64_ss64_STA.pt")
 
     device = "cuda" if torch.cuda.is_available() else "cpu"
     model = UniverSeg(encoder_blocks=[64, 64, 64, 64])

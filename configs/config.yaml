@@ -1,7 +1,7 @@
 # UniverSeg Prediction Configuration
-# Edit this file to set up your support and query cases, then run universeg-predict.ipynb
+# Edit this file to set up your support and query cases, then run notebooks/universeg-predict.ipynb
 
-# Paths (relative to UniverSeg folder)
+# Paths (relative to repository root)
 slices_dir: "./data/slices"
 checkpoint: "checkpoints/universeg_v1_nf64_ss64_STA.pt"
 output_dir: "./output"
