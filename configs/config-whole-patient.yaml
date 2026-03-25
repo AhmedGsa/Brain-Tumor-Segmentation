@@ -11,13 +11,13 @@ output_dir: "./output"
 # If only one patient, you can use support_patient_id instead (all slices).
 support_patients:
   - id: "BraTS2021_00002"
-    ratio: 0.3   # 40% of slices
+    ratio: 1   # 40% of slices
   - id: "BraTS2021_00005"
-    ratio: 0.3   # 40% of slices
+    ratio: 1   # 40% of slices
   - id: "BraTS2021_00008"
-    ratio: 0.3   # 40% of slices
+    ratio: 1   # 40% of slices
   - id: "BraTS2021_00021"
-    ratio: 0.3   # 40% of slices
+    ratio: 1   # 40% of slices
 # Legacy single-patient (all slices): set support_patient_id and omit support_patients
 # support_patient_id: "BraTS2021_00002"
 
