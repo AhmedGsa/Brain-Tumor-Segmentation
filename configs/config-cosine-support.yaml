@@ -39,7 +39,7 @@ query_case_ids:
 
 # Per-slice support: k closest by cosine (image flattened). Set n_previous to 0 to use only closest (no previous slices).
 n_closest: 30
-n_previous: 0   # 0 = disabled (only closest); 2 = add 2 previous slices (12 total for slice 2+)
+n_previous: 1   # 0 = disabled (only closest); 2 = add 2 previous slices (12 total for slice 2+)
 
 # Ensure support has enough tumor examples (avoids near-zero Dice when pool is mostly non-tumor slices)
 min_tumor_ratio: 0.8   # at least 80% of the k closest must be tumor slices (mask > min_tumor_pixels)
