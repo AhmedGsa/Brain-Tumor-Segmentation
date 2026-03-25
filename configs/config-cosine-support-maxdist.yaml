@@ -1,0 +1,53 @@
+# UniverSeg – Cosine-based per-slice support selection (with max-distance filtering)
+# Run notebooks/universeg-predict-cosine-support-maxdist.ipynb
+
+slices_dir: "./data/slices"
+checkpoint: "checkpoints/universeg_v1_nf64_ss64_STA.pt"
+output_dir: "./output"
+
+support_case_ids:
+  - BraTS2021_00002
+  - BraTS2021_00005
+  - BraTS2021_00008
+  - BraTS2021_00021
+
+query_case_ids:
+  - BraTS2021_00000
+  - BraTS2021_00003
+  - BraTS2021_00006
+  - BraTS2021_00009
+  - BraTS2021_00011
+  - BraTS2021_00012
+  - BraTS2021_00014
+  - BraTS2021_00016
+  - BraTS2021_00017
+  - BraTS2021_00018
+  - BraTS2021_00019
+  - BraTS2021_00020
+  - BraTS2021_00022
+  - BraTS2021_00024
+  - BraTS2021_00025
+  - BraTS2021_00026
+  - BraTS2021_00495
+  - BraTS2021_00621
+  - Medullo_001
+  - Medullo_002
+  - Medullo_003
+  - Medullo_004
+
+# Per-slice support
+n_closest: 30
+n_previous: 0
+
+# Support filtering:
+# - always keep at least min_support_slices (even if far)
+# - only after reaching that count, exclude slices with cosine_distance > max_cosine_distance
+min_support_slices: 10
+max_cosine_distance: 0.15   # cosine_distance = 1 - cosine_similarity (0 means identical)
+
+min_tumor_ratio: 0.8
+min_tumor_pixels: 80
+
+save_predictions: true
+save_comparison_image: true
+viz_slice_indices: [0.25, 0.5, 0.75]
