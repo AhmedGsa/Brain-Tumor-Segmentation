@@ -43,7 +43,7 @@ n_previous: 0
 # - always keep at least min_support_slices (even if far)
 # - only after reaching that count, exclude slices with cosine_distance > max_cosine_distance
 min_support_slices: 10
-max_cosine_distance: 0.15   # cosine_distance = 1 - cosine_similarity (0 means identical)
+max_cosine_distance: 0.2   # cosine_distance = 1 - cosine_similarity (0 means identical)
 
 min_tumor_ratio: 0.8
 min_tumor_pixels: 80
