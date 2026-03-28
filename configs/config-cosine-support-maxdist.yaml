@@ -10,9 +10,9 @@ support_case_ids:
   - BraTS2021_00005
   - BraTS2021_00008
   - BraTS2021_00021
-  - BraTS2021_00031
-  - BraTS2021_00032
-  - BraTS2021_00048
+  # - BraTS2021_00031
+  # - BraTS2021_00032
+  # - BraTS2021_00048
 
 query_case_ids:
   - BraTS2021_00000
