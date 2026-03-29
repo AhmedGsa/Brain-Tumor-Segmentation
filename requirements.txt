@@ -7,3 +7,4 @@ Pillow
 nibabel
 PyYAML
 opencv-python
+scikit-learn
