@@ -70,7 +70,7 @@ kmeans_n_init: 10
 
 # Same safeguards as maxdist notebook
 min_support_slices: 10
-max_cosine_distance: 0.10
+max_cosine_distance: 0.05
 
 min_tumor_ratio: 0.8
 min_tumor_pixels: 80
