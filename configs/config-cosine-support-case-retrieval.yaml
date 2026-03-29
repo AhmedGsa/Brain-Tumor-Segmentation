@@ -1,0 +1,85 @@
+# UniverSeg – Case-level retrieval then slice-level support (maxdist-style)
+# Run notebooks/universeg-predict-cosine-support-case.ipynb
+#
+# 1) Cosine similarity between whole-volume embeddings (mean of L2-normalized slice vectors).
+# 2) Top top_n_cases patients from support_case_ids (excluding the query if listed there).
+# 3) Support slice pool = slices sampled from those patients only; per query slice, same
+#    select_support as maxdist (n_closest, min_support_slices, max_cosine_distance, tumor ratio).
+
+slices_dir: "./data/slices"
+checkpoint: "checkpoints/universeg_v1_nf64_ss64_STA.pt"
+output_dir: "./output"
+
+# Candidate pool for patient retrieval (must include enough cases besides queries)
+support_case_ids:
+  - BraTS2021_00002
+  - BraTS2021_00005
+  - BraTS2021_00008
+  - BraTS2021_00021
+  - BraTS2021_00028
+  - BraTS2021_00030
+  - BraTS2021_00031
+  - BraTS2021_00032
+  - BraTS2021_00033
+  - BraTS2021_00035
+  - BraTS2021_00036
+  - BraTS2021_00043
+  - BraTS2021_00045
+  - BraTS2021_00046
+  - BraTS2021_00048
+  - BraTS2021_00049
+  - BraTS2021_00051
+  - BraTS2021_00052
+  - BraTS2021_00053
+  - BraTS2021_00054
+  - BraTS2021_00056
+  - BraTS2021_00058
+  - BraTS2021_00059
+  - BraTS2021_00060
+
+query_case_ids:
+  - BraTS2021_00000
+  - BraTS2021_00003
+  - BraTS2021_00006
+  - BraTS2021_00009
+  - BraTS2021_00011
+  - BraTS2021_00012
+  - BraTS2021_00014
+  - BraTS2021_00016
+  - BraTS2021_00017
+  - BraTS2021_00018
+  - BraTS2021_00019
+  - BraTS2021_00020
+  - BraTS2021_00022
+  - BraTS2021_00024
+  - BraTS2021_00025
+  - BraTS2021_00026
+  - BraTS2021_00495
+  - BraTS2021_00621
+  - Medullo_001
+  - Medullo_002
+  - Medullo_003
+  - Medullo_004
+
+# How many most similar patients to use as slice source
+top_n_cases: 5
+
+# Uniformly sample this many slices per retrieved case (null = use all slices from that case)
+max_slices_per_retrieved_case: null
+
+# Per-query-slice support selection (same as maxdist)
+n_closest: 30
+n_previous: 0
+min_support_slices: 10
+max_cosine_distance: 0.15
+
+min_tumor_ratio: 0.8
+min_tumor_pixels: 80
+
+save_predictions: true
+save_comparison_image: true
+viz_slice_indices: [0.25, 0.5, 0.75]
+
+# Support-set figures: this many query slices per case, spread along depth
+support_viz_num_slices: 10
+support_viz_cols: 6
