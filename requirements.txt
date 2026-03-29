@@ -1,5 +1,6 @@
 einops
 torch
+torchvision
 pydantic
 numpy
 matplotlib
