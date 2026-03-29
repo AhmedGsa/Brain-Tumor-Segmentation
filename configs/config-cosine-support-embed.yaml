@@ -62,7 +62,7 @@ query_case_ids:
 n_closest: 30
 n_previous: 0
 min_support_slices: 10
-max_cosine_distance: 0.15
+max_cosine_distance: 0.10
 
 min_tumor_ratio: 0.8
 min_tumor_pixels: 80
