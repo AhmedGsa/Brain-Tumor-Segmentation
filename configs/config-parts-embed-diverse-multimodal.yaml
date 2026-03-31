@@ -50,8 +50,12 @@ kmeans_n_init: 10
 min_support_slices: 10
 max_cosine_distance: 0.02
 
+# Fraction of support slices that should show THIS part's segmentation (masks_{part}), not whole tumor.
+# Applied to (1) diversity candidate list and (2) final n_closest after k-means (enforce_part_ratio_on_final_support).
 min_tumor_ratio: 0.8
 min_tumor_pixels: 80
+
+enforce_part_ratio_on_final_support: true
 
 embedding_backend: resnet18_imagenet
 embedding_weights_path: null
