@@ -247,6 +247,33 @@ def get_all_support_slices(
     return support_slices, support_masks
 
 
+def get_all_support_slices_for_part(
+    support_case_ids: list,
+    slices_dir: Path,
+    part: str,
+) -> tuple[list, list]:
+    """
+    Flat pool of (image, mask) slices from support cases using per-part BraTS masks.
+    part: "1" (necrosis), "2" (edema), or "4" (enhancing). Uses masks_{part} in each npz.
+    """
+    if part not in ("1", "2", "4"):
+        raise ValueError('part must be "1", "2", or "4" (BraTS labels)')
+    mask_key = f"masks_{part}"
+    support_slices, support_masks = [], []
+    for case_id in support_case_ids:
+        data = load_case(case_id, slices_dir)
+        if mask_key not in data:
+            raise KeyError(
+                f'Case {case_id} has no "{mask_key}". '
+                "Re-run brats-slice-pipeline (multimodal) to generate per-part masks."
+            )
+        n = len(data["images"])
+        for i in range(n):
+            support_slices.append(data["images"][i])
+            support_masks.append(data[mask_key][i])
+    return support_slices, support_masks
+
+
 def _cosine_similarity_slice(query: np.ndarray, support_list: list) -> np.ndarray:
     """Compute cosine similarity between query (H,W) and each support image. Returns 1D array of length len(support_list)."""
     q = query.astype(np.float32).ravel()

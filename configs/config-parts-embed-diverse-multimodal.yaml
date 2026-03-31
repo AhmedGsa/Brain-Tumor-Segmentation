@@ -1,0 +1,67 @@
+# UniverSeg – Per-part (multi-modality) with embedding similarity + k-means diversity
+# Same support selection as config-cosine-support-embed-diverse.yaml, but for each BraTS part (1,2,4)
+# using masks_{part} and the sequence in part_modality (see universeg-predict-whole-patient-parts-multimodal.ipynb).
+# Run brats-slice-pipeline-multimodal.ipynb first. Then run notebooks/universeg-predict-parts-embed-diverse-multimodal.ipynb
+
+slices_base: "./data"
+checkpoint: "checkpoints/universeg_v1_nf64_ss64_STA.pt"
+output_dir: "./output_parts_embed_diverse_multimodal"
+
+part_modality:
+  "1": "t1ce"
+  "2": "flair"
+  "4": "t1ce"
+
+tumor_parts: ["1", "2", "4"]
+
+# Flat pool: all slices from these cases, per-part masks (masks_1 / masks_2 / masks_4)
+support_case_ids:
+  - BraTS2021_00002
+  - BraTS2021_00005
+  - BraTS2021_00008
+
+query_patient_ids:
+  - BraTS2021_00000
+  - BraTS2021_00003
+  - BraTS2021_00006
+  - BraTS2021_00009
+  - BraTS2021_00011
+  - BraTS2021_00012
+  - BraTS2021_00014
+  - BraTS2021_00016
+  - BraTS2021_00017
+  - BraTS2021_00018
+  - BraTS2021_00019
+  - BraTS2021_00020
+  - BraTS2021_00021
+  - BraTS2021_00022
+  - BraTS2021_00024
+  - BraTS2021_00025
+  - BraTS2021_00495
+  - BraTS2021_00621
+
+n_closest: 30
+n_previous: 0
+
+diversity_candidate_count: 100
+kmeans_random_state: 42
+kmeans_n_init: 10
+
+min_support_slices: 10
+max_cosine_distance: 0.02
+
+min_tumor_ratio: 0.8
+min_tumor_pixels: 80
+
+embedding_backend: resnet18_imagenet
+embedding_weights_path: null
+embed_batch_size: 32
+embed_image_size: 224
+
+save_predictions: true
+save_combined_label_volume: true
+save_comparison_image: true
+viz_slice_indices: [0.25, 0.5, 0.75]
+
+support_viz_num_slices: 10
+support_viz_cols: 6
