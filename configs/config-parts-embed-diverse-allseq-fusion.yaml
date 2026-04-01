@@ -10,9 +10,16 @@ tumor_parts: ["1", "2", "4"]
 fusion_modalities: ["flair", "t1ce", "t2", "t1"]
 
 # Soft-voting fusion over modalities per slice:
-# weight_m = softmax(mean_support_similarity_m / fusion_temperature)
+# weight_m = softmax((similarity_score_m + log(prior_m)) / fusion_temperature)
+# Prior is part-aware: preferred modalities for each tumor part get larger prior_m.
 fusion_temperature: 0.05
 fusion_min_weight: 0.0001
+part_preferred_modalities:
+  "1": ["t1ce"]
+  "2": ["flair"]
+  "4": ["t1ce"]
+fusion_preferred_boost: 3.0
+fusion_nonpreferred_weight: 1.0
 
 support_case_ids:
   - BraTS2021_00002
