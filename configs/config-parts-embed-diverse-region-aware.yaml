@@ -1,0 +1,105 @@
+# UniverSeg – Per-part (multi-modality) + region-aware support selection
+# Run notebooks/universeg-predict-parts-embed-diverse-region-aware.ipynb
+# Requires masks_1, masks_2, masks_4 in each npz (multimodal slice pipeline).
+
+slices_base: "./data"
+checkpoint: "checkpoints/universeg_v1_nf64_ss64_STA.pt"
+output_dir: "./output_parts_embed_diverse_region_aware"
+
+part_modality:
+  "1": "t1ce"
+  "2": "flair"
+  "4": "t1ce"
+
+tumor_parts: ["1", "2", "4"]
+
+support_case_ids:
+  - BraTS2021_00002
+  - BraTS2021_00005
+  - BraTS2021_00008
+  - BraTS2021_00021
+  - BraTS2021_00028
+  - BraTS2021_00030
+  - BraTS2021_00031
+  - BraTS2021_00032
+  - BraTS2021_00033
+  - BraTS2021_00035
+  - BraTS2021_00036
+  - BraTS2021_00043
+  - BraTS2021_00045
+  - BraTS2021_00046
+  - BraTS2021_00048
+  - BraTS2021_00049
+  - BraTS2021_00051
+  - BraTS2021_00052
+  - BraTS2021_00053
+  - BraTS2021_00054
+  - BraTS2021_00056
+  - BraTS2021_00058
+  - BraTS2021_00059
+  - BraTS2021_00060
+
+query_patient_ids:
+  - BraTS2021_00000
+  - BraTS2021_00003
+  - BraTS2021_00006
+  - BraTS2021_00009
+  - BraTS2021_00011
+  - BraTS2021_00012
+  - BraTS2021_00014
+  - BraTS2021_00016
+  - BraTS2021_00017
+  - BraTS2021_00018
+  - BraTS2021_00019
+  - BraTS2021_00020
+  - BraTS2021_00021
+  - BraTS2021_00022
+  - BraTS2021_00024
+  - BraTS2021_00025
+  - BraTS2021_00495
+  - BraTS2021_00621
+
+n_closest: 30
+n_previous: 0
+
+diversity_candidate_count: 100
+kmeans_random_state: 42
+kmeans_n_init: 10
+
+min_support_slices: 10
+max_cosine_distance: 0.02
+
+min_tumor_ratio: 0.8
+min_tumor_pixels: 80
+enforce_part_ratio_on_final_support: true
+
+# K-means input: [embedding || edema*α, et*β, necrosis*γ] (order matches compute_slice_region_ratios: edema, et, necrosis)
+region_scale_edema: 3.0
+region_scale_et: 5.0
+region_scale_necrosis: 5.0
+
+# final_score = embed_region_score_weight * cos_embed - region_distance_weight * normalized_L2(query_region, support_region)
+embed_region_score_weight: 0.7
+region_distance_weight: 0.3
+# If false, only embedding cosine is used for ranking (no GT leakage on query).
+use_query_region_for_scoring: true
+
+# Strong-tissue buckets for diversity (ratios are vs full H×W)
+strong_edema_ratio: 0.05
+strong_et_ratio: 0.01
+strong_necrosis_ratio: 0.01
+# Try to have at least this many supports in each bucket (swap in from pool by final_score)
+region_diversity_min_per_bucket: 3
+
+embedding_backend: resnet18_imagenet
+embedding_weights_path: null
+embed_batch_size: 32
+embed_image_size: 224
+
+save_predictions: true
+save_combined_label_volume: true
+save_comparison_image: true
+viz_slice_indices: [0.25, 0.5, 0.75]
+
+support_viz_num_slices: 10
+support_viz_cols: 6

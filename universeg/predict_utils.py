@@ -274,6 +274,63 @@ def get_all_support_slices_for_part(
     return support_slices, support_masks
 
 
+def compute_slice_region_ratios(
+    mask_necrosis: np.ndarray,
+    mask_edema: np.ndarray,
+    mask_et: np.ndarray,
+) -> np.ndarray:
+    """
+    BraTS per-slice ratios over full H*W: [edema_ratio, et_ratio, necrosis_ratio].
+    Uses masks_2 (edema), masks_4 (enhancing / ET), masks_1 (necrosis).
+    """
+    m1 = np.asarray(mask_necrosis, dtype=np.float64)
+    m2 = np.asarray(mask_edema, dtype=np.float64)
+    m4 = np.asarray(mask_et, dtype=np.float64)
+    total = float(m1.size)
+    if total < 1.0:
+        total = 1.0
+    nec = float(m1.sum())
+    ede = float(m2.sum())
+    et = float(m4.sum())
+    return np.array([ede / total, et / total, nec / total], dtype=np.float32)
+
+
+def get_all_support_slices_with_region_stats(
+    support_case_ids: list,
+    slices_dir: Path,
+    part: str,
+) -> tuple[list, list, np.ndarray]:
+    """
+    Like get_all_support_slices_for_part but also returns (N, 3) region ratios per slice
+    [edema, et, necrosis]. Requires masks_1, masks_2, masks_4 in each npz.
+    """
+    if part not in ("1", "2", "4"):
+        raise ValueError('part must be "1", "2", or "4" (BraTS labels)')
+    mask_key = f"masks_{part}"
+    support_slices, support_masks = [], []
+    region_rows: list[np.ndarray] = []
+    for case_id in support_case_ids:
+        data = load_case(case_id, slices_dir)
+        for k in (mask_key, "masks_1", "masks_2", "masks_4"):
+            if k not in data:
+                raise KeyError(
+                    f'Case {case_id} has no "{k}". '
+                    "Re-run brats-slice-pipeline (multimodal) for per-part masks."
+                )
+        n = len(data["images"])
+        for i in range(n):
+            support_slices.append(data["images"][i])
+            support_masks.append(data[mask_key][i])
+            region_rows.append(
+                compute_slice_region_ratios(
+                    data["masks_1"][i],
+                    data["masks_2"][i],
+                    data["masks_4"][i],
+                )
+            )
+    return support_slices, support_masks, np.stack(region_rows, axis=0)
+
+
 def _cosine_similarity_slice(query: np.ndarray, support_list: list) -> np.ndarray:
     """Compute cosine similarity between query (H,W) and each support image. Returns 1D array of length len(support_list)."""
     q = query.astype(np.float32).ravel()
