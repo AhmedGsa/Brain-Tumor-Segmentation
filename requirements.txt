@@ -9,3 +9,6 @@ nibabel
 PyYAML
 opencv-python
 scikit-learn
+pandas
+SimpleITK
+pyradiomics
