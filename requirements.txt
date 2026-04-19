@@ -12,3 +12,6 @@ scikit-learn
 pandas
 SimpleITK
 pyradiomics
+transformers>=4.45
+huggingface_hub
+sentencepiece

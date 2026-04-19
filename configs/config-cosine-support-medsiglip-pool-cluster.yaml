@@ -1,0 +1,97 @@
+# UniverSeg – MedSigLIP embeddings + pool-level k-means diversity
+# Run notebooks/universeg-predict-cosine-support-medsiglip-pool-cluster.ipynb
+#
+# Same logic as config-cosine-support-embed-diverse.yaml with pool-level
+# clustering (clustering performed once on the whole support pool, not per
+# query), but the slice embedder is swapped from ResNet-18 to Google's
+# MedSigLIP (vision tower of `google/medsiglip-448`).
+#
+# Notes:
+# - MedSigLIP is gated on Hugging Face. You must accept the license at
+#   https://huggingface.co/google/medsiglip-448 and authenticate with
+#   `huggingface-cli login` (or set HF_TOKEN / hf_token below) before running.
+# - Vision input resolution is 448x448; output embedding dim is 1152.
+
+slices_dir: "./data/slices"
+checkpoint: "checkpoints/universeg_v1_nf64_ss64_STA.pt"
+output_dir: "./output"
+
+support_case_ids:
+  - BraTS2021_00002
+  - BraTS2021_00005
+  - BraTS2021_00008
+  - BraTS2021_00021
+  - BraTS2021_00028
+  - BraTS2021_00030
+  - BraTS2021_00031
+  - BraTS2021_00032
+  - BraTS2021_00033
+  - BraTS2021_00035
+  - BraTS2021_00036
+  - BraTS2021_00043
+  - BraTS2021_00045
+  - BraTS2021_00046
+  - BraTS2021_00048
+  - BraTS2021_00049
+  - BraTS2021_00051
+  - BraTS2021_00052
+  - BraTS2021_00053
+  - BraTS2021_00054
+  - BraTS2021_00056
+  - BraTS2021_00058
+  - BraTS2021_00059
+  - BraTS2021_00060
+query_case_ids:
+  - BraTS2021_00000
+  - BraTS2021_00003
+  - BraTS2021_00006
+  - BraTS2021_00009
+  - BraTS2021_00011
+  - BraTS2021_00012
+  - BraTS2021_00014
+  - BraTS2021_00016
+  - BraTS2021_00017
+  - BraTS2021_00018
+  - BraTS2021_00019
+  - BraTS2021_00020
+  - BraTS2021_00022
+  - BraTS2021_00024
+  - BraTS2021_00025
+  - BraTS2021_00026
+  - BraTS2021_00495
+  - BraTS2021_00621
+  - Medullo_001
+  - Medullo_002
+  - Medullo_003
+  - Medullo_004
+
+n_closest: 30
+n_previous: 0
+
+diversity_candidate_count: 100
+kmeans_random_state: 42
+kmeans_n_init: 10
+
+min_support_slices: 10
+max_cosine_distance: 0.02
+
+min_tumor_ratio: 0.8
+min_tumor_pixels: 80
+
+# MedSigLIP embedder settings
+embedding_backend: medsiglip
+medsiglip_model_id: google/medsiglip-448
+medsiglip_image_size: 448
+embed_batch_size: 8
+# Optional Hugging Face token. Prefer setting the HF_TOKEN environment
+# variable or running `huggingface-cli login`. Leave null to use cached creds.
+hf_token: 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
+# If true, fall back to fp16 weights when CUDA is available (saves VRAM).
+medsiglip_fp16: true
+
+save_predictions: true
+save_comparison_image: true
+viz_slice_indices: [0.25, 0.5, 0.75]
+
+support_viz_num_slices: 10
+support_viz_cols: 6
