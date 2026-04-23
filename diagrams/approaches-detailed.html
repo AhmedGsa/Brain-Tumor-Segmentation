@@ -1,0 +1,474 @@
+﻿<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>UniverSeg Methods - Detailed Explainer</title>
+  <style>
+    :root {
+      --bg: #020617;
+      --panel: #0b1220;
+      --panel-2: #111827;
+      --line: #334155;
+      --text: #e5e7eb;
+      --muted: #94a3b8;
+      --accent: #60a5fa;
+      --ok: #34d399;
+      --warn: #fbbf24;
+      --pink: #f472b6;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: Segoe UI, Inter, Arial, sans-serif;
+      line-height: 1.5;
+    }
+    .wrap { max-width: 1280px; margin: 0 auto; padding: 22px; }
+    h1 { margin: 0 0 8px; font-size: 30px; }
+    h2 { margin: 28px 0 10px; font-size: 22px; }
+    h3 { margin: 0 0 8px; font-size: 18px; }
+    h4 { margin: 0 0 8px; font-size: 15px; }
+    p, li { color: #cbd5e1; }
+    .hero, .card, .section-box, details.global {
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      background: var(--panel);
+    }
+    .hero, .section-box { padding: 16px; }
+    .muted { color: var(--muted); }
+    code {
+      background: #1e293b;
+      border: 1px solid #334155;
+      border-radius: 7px;
+      padding: 1px 6px;
+      font-family: Consolas, monospace;
+      font-size: 12px;
+      color: #dbeafe;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(310px, 1fr));
+      gap: 12px;
+    }
+    .card { padding: 14px; }
+    .tags { margin-bottom: 8px; }
+    .tag {
+      display: inline-block;
+      margin-right: 6px;
+      margin-bottom: 4px;
+      font-size: 11px;
+      border-radius: 999px;
+      padding: 2px 8px;
+      border: 1px solid var(--line);
+      background: var(--panel-2);
+      color: #c7d2fe;
+    }
+    .flow {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      margin: 10px 0 6px;
+    }
+    .step {
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      background: var(--panel-2);
+      padding: 7px 10px;
+      font-size: 12.5px;
+      min-height: 34px;
+      display: inline-flex;
+      align-items: center;
+    }
+    .arrow { color: var(--accent); font-weight: 700; }
+
+    details.card-details {
+      margin-top: 10px;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      background: #0f172a;
+      padding: 8px 10px;
+    }
+    details.card-details summary {
+      cursor: pointer;
+      user-select: none;
+      font-weight: 600;
+      color: #dbeafe;
+    }
+    details.card-details[open] summary { margin-bottom: 8px; }
+
+    details.global {
+      padding: 12px 14px;
+      margin-top: 12px;
+    }
+    details.global summary {
+      cursor: pointer;
+      font-weight: 700;
+      color: #e2e8f0;
+    }
+    .two-col {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+      margin-top: 10px;
+    }
+    @media (max-width: 900px) {
+      .two-col { grid-template-columns: 1fr; }
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-top: 10px;
+      font-size: 13px;
+    }
+    th, td {
+      border: 1px solid var(--line);
+      padding: 8px;
+      vertical-align: top;
+    }
+    th {
+      text-align: left;
+      background: var(--panel-2);
+      color: #e2e8f0;
+    }
+  </style>
+</head>
+<body>
+<div class="wrap">
+  <div class="hero">
+    <h1>UniverSeg Approaches - Full Logic Explainer</h1>
+    <p>This page is rebuilt from the real notebook logic in:</p>
+    <ul>
+      <li><code>notebooks/universeg-compare-cosine-approaches.ipynb</code></li>
+      <li><code>notebooks/universeg-compare-parts-approaches.ipynb</code></li>
+      <li><code>notebooks/universeg-predict-cosine-support-embed-diverse-pool-cluster.ipynb</code></li>
+      <li><code>notebooks/universeg-predict-cosine-support-medsiglip-pool-cluster.ipynb</code></li>
+      <li><code>notebooks/universeg-predict-parts-embed-diverse-region-aware.ipynb</code></li>
+    </ul>
+    <p class="muted">Goal: simple language + exact method behavior. Each card has a <b>Show details</b> button.</p>
+  </div>
+
+  <h2>Shared Pipeline (all methods)</h2>
+  <div class="section-box">
+    <div class="flow">
+      <div class="step">Load query slice(s)</div><div class="arrow">→</div>
+      <div class="step">Build support set for each query slice</div><div class="arrow">→</div>
+      <div class="step">Run UniverSeg with query+supports</div><div class="arrow">→</div>
+      <div class="step">Assemble volume + compute Dice</div>
+    </div>
+    <ul>
+      <li>Every method changes <b>how support slices are selected</b>, not the core UniverSeg model call.</li>
+      <li>Support size target is usually <code>n_closest = k</code> (often 30).</li>
+      <li>Many selectors also enforce: <code>min_support_slices</code>, <code>min_tumor_ratio</code>, <code>min_tumor_pixels</code>, and optional <code>max_cosine_distance</code>.</li>
+    </ul>
+  </div>
+
+  <h2>Whole Tumor Methods (8)</h2>
+  <div class="grid">
+
+    <div class="card">
+      <h3>basic</h3>
+      <div class="tags"><span class="tag">pixel cosine</span><span class="tag">no clustering</span></div>
+      <div class="flow">
+        <div class="step">Cosine on flattened pixels</div><div class="arrow">→</div>
+        <div class="step">Tumor-ratio balanced top-k</div><div class="arrow">→</div>
+        <div class="step">UniverSeg</div>
+      </div>
+      <p class="muted">Fast baseline: nearest slices in raw image space.</p>
+      <details class="card-details"><summary>Show details</summary>
+        <p><b>Easy idea:</b> Find support slices that look most similar to the query slice based on raw intensity pattern.</p>
+        <ol>
+          <li>Flatten query and support slices to vectors, L2-normalize, compute cosine similarity.</li>
+          <li>Sort descending by similarity.</li>
+          <li>Build top-k with tumor/non-tumor balance using <code>min_tumor_ratio</code> and <code>min_tumor_pixels</code>.</li>
+          <li>In compare notebook, this method uses <code>n_previous=1</code> (previous prediction can be added as extra support).</li>
+        </ol>
+      </details>
+    </div>
+
+    <div class="card">
+      <h3>maxdist</h3>
+      <div class="tags"><span class="tag">pixel cosine</span><span class="tag">distance gate</span></div>
+      <div class="flow">
+        <div class="step">Pixel cosine ranking</div><div class="arrow">→</div>
+        <div class="step">Keep only sim >= 1 - max_dist</div><div class="arrow">→</div>
+        <div class="step">Backfill + top-k</div>
+      </div>
+      <p class="muted">Rejects very dissimilar supports before final selection.</p>
+      <details class="card-details"><summary>Show details</summary>
+        <p><b>Easy idea:</b> Like <code>basic</code>, but with a quality filter first.</p>
+        <ul>
+          <li>Eligible supports satisfy <code>cos_sim >= 1 - max_cosine_distance</code>.</li>
+          <li>If too few pass, selector backfills from global ranking until <code>min_support_slices</code>.</li>
+          <li>Then final list is balanced and trimmed to <code>k</code>.</li>
+        </ul>
+      </details>
+    </div>
+
+    <div class="card">
+      <h3>diverse</h3>
+      <div class="tags"><span class="tag">pixel cosine</span><span class="tag">k-means on top-M pixels</span></div>
+      <div class="flow">
+        <div class="step">Top-M candidates</div><div class="arrow">→</div>
+        <div class="step">KMeans on candidate pixel vectors</div><div class="arrow">→</div>
+        <div class="step">1 representative / cluster</div>
+      </div>
+      <p class="muted">Adds diversity so supports are not all near-duplicates.</p>
+      <details class="card-details"><summary>Show details</summary>
+        <ol>
+          <li>Use pixel cosine ranking, make top-M candidate list (balanced).</li>
+          <li>Build feature matrix from flattened candidate images.</li>
+          <li>Run KMeans with <code>n_clusters=min(k, M)</code>.</li>
+          <li>For each cluster, keep member with highest similarity to query.</li>
+          <li>If too few supports, backfill from global ranking.</li>
+        </ol>
+      </details>
+    </div>
+
+    <div class="card">
+      <h3>embed</h3>
+      <div class="tags"><span class="tag">ResNet-18 embedding</span><span class="tag">no clustering</span></div>
+      <div class="flow">
+        <div class="step">Precompute support embeddings</div><div class="arrow">→</div>
+        <div class="step">Query embedding cosine</div><div class="arrow">→</div>
+        <div class="step">minmax selector</div>
+      </div>
+      <p class="muted">Uses learned features instead of raw pixels.</p>
+      <details class="card-details"><summary>Show details</summary>
+        <ul>
+          <li>Encoder: ResNet-18 (<code>fc=Identity</code>), input resized to 224 and ImageNet-normalized.</li>
+          <li>Embeddings are L2-normalized; dot product equals cosine similarity.</li>
+          <li>Selection uses same min-support/distance/balance logic as maxdist family, but in embedding space.</li>
+        </ul>
+      </details>
+    </div>
+
+    <div class="card">
+      <h3>embed_diverse</h3>
+      <div class="tags"><span class="tag">ResNet-18 embedding</span><span class="tag">k-means on top-M embeddings</span></div>
+      <div class="flow">
+        <div class="step">Top-M by embed cosine</div><div class="arrow">→</div>
+        <div class="step">KMeans on candidate embeddings</div><div class="arrow">→</div>
+        <div class="step">representatives -> k</div>
+      </div>
+      <p class="muted">Diversity in embedding space (not pixel space).</p>
+      <details class="card-details"><summary>Show details</summary>
+        <p>Same structure as <code>diverse</code>, but features for clustering are embedding vectors.</p>
+        <ul>
+          <li>Candidates come from embedding ranking + tumor balance + optional distance filter.</li>
+          <li>Cluster representative is highest embedding similarity member.</li>
+        </ul>
+      </details>
+    </div>
+
+    <div class="card">
+      <h3>embed_pool_cluster</h3>
+      <div class="tags"><span class="tag">ResNet-18 embedding</span><span class="tag">global pool k-means once</span></div>
+      <div class="flow">
+        <div class="step">Offline KMeans on full POOL_EMB</div><div class="arrow">→</div>
+        <div class="step">Per query: best item in each cluster</div><div class="arrow">→</div>
+        <div class="step">balance + maxdist + k</div>
+      </div>
+      <p class="muted">Cluster structure is fixed once, reused for all queries.</p>
+      <details class="card-details"><summary>Show details</summary>
+        <ol>
+          <li>Compute <code>POOL_EMB</code> for all support slices.</li>
+          <li>Run <code>StandardScaler + KMeans(M)</code> once on entire pool.</li>
+          <li>For a query, each cluster contributes its best-matching slice.</li>
+          <li>Then apply same balancing and support-size cleanup.</li>
+        </ol>
+      </details>
+    </div>
+
+    <div class="card">
+      <h3>medsiglip_pool_cluster</h3>
+      <div class="tags"><span class="tag">MedSigLIP embedding</span><span class="tag">global pool k-means once</span></div>
+      <div class="flow">
+        <div class="step">MedSigLIP features (448)</div><div class="arrow">→</div>
+        <div class="step">Global KMeans clusters</div><div class="arrow">→</div>
+        <div class="step">same selector as embed_pool_cluster</div>
+      </div>
+      <p class="muted">Only encoder changes; selector logic remains the same.</p>
+      <details class="card-details"><summary>Show details</summary>
+        <ul>
+          <li>Model: <code>google/medsiglip-448</code> via HF <code>AutoModel</code> + <code>AutoProcessor</code>.</li>
+          <li>Each grayscale MRI slice is converted to RGB (3 channels) before embedding.</li>
+          <li>Embeddings are L2-normalized exactly like ResNet pipeline.</li>
+          <li>Because model is gated on HF, token/login is required.</li>
+        </ul>
+      </details>
+    </div>
+
+    <div class="card">
+      <h3>case_retrieval</h3>
+      <div class="tags"><span class="tag">patient-level retrieval first</span><span class="tag">slice maxdist second</span></div>
+      <div class="flow">
+        <div class="step">Build case embedding</div><div class="arrow">→</div>
+        <div class="step">Top-N support cases</div><div class="arrow">→</div>
+        <div class="step">slice-level maxdist in sub-pool</div>
+      </div>
+      <p class="muted">Two-stage selection: patient then slice.</p>
+      <details class="card-details"><summary>Show details</summary>
+        <ol>
+          <li>Case embedding = mean of normalized flattened slices for each volume.</li>
+          <li>Rank support patients by case cosine similarity to query case.</li>
+          <li>Build reduced slice pool from top-N retrieved cases.</li>
+          <li>Inside reduced pool, run maxdist-like slice selector.</li>
+        </ol>
+      </details>
+    </div>
+
+  </div>
+
+  <details class="global" open>
+    <summary>Whole tumor formulas and selector rules</summary>
+    <div class="two-col">
+      <div>
+        <h4>Similarity</h4>
+        <ul>
+          <li><code>cos(q,s) = (q·s)/(||q|| ||s||)</code></li>
+          <li>Distance gate: <code>eligible if cos >= 1 - max_cosine_distance</code></li>
+        </ul>
+      </div>
+      <div>
+        <h4>Balanced pick</h4>
+        <ul>
+          <li>Mask foreground > <code>min_tumor_pixels</code> means "tumor-containing" support slice.</li>
+          <li>Target tumor slots ≈ <code>round(k * min_tumor_ratio)</code>.</li>
+        </ul>
+      </div>
+    </div>
+  </details>
+
+  <h2>Tumor Parts Methods (5)</h2>
+  <div class="grid">
+
+    <div class="card">
+      <h3>basic_flair</h3>
+      <div class="tags"><span class="tag">single modality</span><span class="tag">legacy 3-patient ratio support</span></div>
+      <div class="flow">
+        <div class="step">Use flair slices</div><div class="arrow">→</div>
+        <div class="step">fixed support patient ratios</div><div class="arrow">→</div>
+        <div class="step">part-specific masks</div>
+      </div>
+      <p class="muted">Simple baseline for part segmentation.</p>
+      <details class="card-details"><summary>Show details</summary>
+        <p>For each part (1/2/4), the support list is built from 3 fixed patients using configured ratio shares (e.g., 34/33/33). No retrieval or clustering.</p>
+      </details>
+    </div>
+
+    <div class="card">
+      <h3>multimodal</h3>
+      <div class="tags"><span class="tag">best modality per part</span><span class="tag">same support policy as basic_flair</span></div>
+      <div class="flow">
+        <div class="step">choose modality by part</div><div class="arrow">→</div>
+        <div class="step">same fixed support policy</div><div class="arrow">→</div>
+        <div class="step">UniverSeg</div>
+      </div>
+      <p class="muted">Only modality differs from basic_flair.</p>
+      <details class="card-details"><summary>Show details</summary>
+        <ul>
+          <li>Typical mapping in notebooks: part 1 -> T1ce, part 2 -> FLAIR, part 4 -> T1ce.</li>
+          <li>Support masks remain binary masks of the target part.</li>
+        </ul>
+      </details>
+    </div>
+
+    <div class="card">
+      <h3>embed_diverse</h3>
+      <div class="tags"><span class="tag">ResNet embedding</span><span class="tag">k-means on top-M</span><span class="tag">part-ratio enforcement</span></div>
+      <div class="flow">
+        <div class="step">build per-part pool</div><div class="arrow">→</div>
+        <div class="step">embedding ranking</div><div class="arrow">→</div>
+        <div class="step">candidate k-means diversity</div>
+      </div>
+      <p class="muted">Main advanced retrieval baseline for parts.</p>
+      <details class="card-details"><summary>Show details</summary>
+        <ol>
+          <li>Pool is modality-specific and part-specific.</li>
+          <li>Ranking uses embed cosine; candidate set size is <code>M=diversity_candidate_count</code>.</li>
+          <li>KMeans on candidate embeddings; one representative per cluster.</li>
+          <li>Final list can be rebalanced by <code>finalize_support_part_ratio</code> when enabled.</li>
+        </ol>
+      </details>
+    </div>
+
+    <div class="card">
+      <h3>allseq_fusion</h3>
+      <div class="tags"><span class="tag">run all 4 modalities</span><span class="tag">main + rescue fusion</span></div>
+      <div class="flow">
+        <div class="step">run embed_diverse on flair/t1ce/t2/t1</div><div class="arrow">→</div>
+        <div class="step">primary modality gives base map</div><div class="arrow">→</div>
+        <div class="step">auxiliaries rescue weak pixels</div>
+      </div>
+      <p class="muted">Combines strengths of multiple sequences.</p>
+      <details class="card-details"><summary>Show details</summary>
+        <ul>
+          <li>Primary modality per part (e.g., 1/4 -> T1ce, 2 -> FLAIR).</li>
+          <li>Rescue mask condition (conceptually): primary low confidence + auxiliary high confidence + enough modality votes.</li>
+          <li>Fused prediction keeps primary mostly, patches uncertain areas with auxiliary max.</li>
+        </ul>
+      </details>
+    </div>
+
+    <div class="card">
+      <h3>region_aware</h3>
+      <div class="tags"><span class="tag">embedding + region stats</span><span class="tag">blended scoring</span><span class="tag">bucket diversity</span></div>
+      <div class="flow">
+        <div class="step">filter support pool by part visibility</div><div class="arrow">→</div>
+        <div class="step">compute region vectors + blend scores</div><div class="arrow">→</div>
+        <div class="step">k-means on [embed, weighted-region]</div>
+      </div>
+      <p class="muted">Most structured and information-rich support selector.</p>
+      <details class="card-details"><summary>Show details</summary>
+        <p><b>Plain-language:</b> It tries to choose supports that are not only visually similar, but also have similar tumor composition.</p>
+        <ol>
+          <li>Before anything else, filter support pool by target-part visibility threshold from config: <code>min_visible_ratio_necrosis</code>, <code>min_visible_ratio_edema</code>, <code>min_visible_ratio_et</code>.</li><li>Each remaining support slice gets region vector: <code>[edema_ratio, et_ratio, necrosis_ratio]</code>.</li>
+          <li>For query slice, compute embedding cosine + normalized region distance using a query-region proxy from the previous predicted slice (no GT needed).</li>
+          <li>Final ranking score: <code>w_embed*cos - w_region*region_dist</code>.</li>
+          <li>Eligibility filter still uses pure embedding cosine threshold (<code>max_cosine_distance</code>).</li>
+          <li>Candidate diversity uses KMeans on concatenated features: <code>[embed, alpha*edema, beta*et, gamma*necrosis]</code>.</li>
+          <li>After selection: enforce min support, optional part-ratio rebalance, and bucket minima for strong edema/ET/necrosis slices.</li>
+        </ol>
+      </details>
+    </div>
+
+  </div>
+
+  <details class="global" open>
+    <summary>Region-aware exact scoring and selection rules</summary>
+    <ul>
+      <li><code>cos_sims[j] = dot(pool_emb[j], q_emb)</code></li>
+      <li><code>rdn[j] = ||pool_region[j]-q_region_proxy|| / (p99+eps)</code></li>
+      <li><code>final_sims[j] = embed_region_score_weight*cos_sims[j] - region_distance_weight*rdn[j]</code></li>
+      <li>Candidate eligibility for distance gate uses <code>cos_sims</code> (not final score).</li>
+      <li>Cluster representatives and final ranking use <code>final_sims</code>.</li>
+    </ul>
+  </details>
+
+  <h2>Method Matrix</h2>
+  <table>
+    <thead><tr><th>Group</th><th>Method</th><th>Similarity used for ranking</th><th>Clustering</th><th>Special behavior</th></tr></thead>
+    <tbody>
+      <tr><td>Whole</td><td>basic</td><td>pixel cosine</td><td>No</td><td>n_previous=1 in compare setup</td></tr>
+      <tr><td>Whole</td><td>maxdist</td><td>pixel cosine</td><td>No</td><td>distance gate + min_support backfill</td></tr>
+      <tr><td>Whole</td><td>diverse</td><td>pixel cosine</td><td>KMeans on top-M candidate pixels</td><td>diversity in image space</td></tr>
+      <tr><td>Whole</td><td>embed</td><td>ResNet cosine</td><td>No</td><td>embedding-only selector</td></tr>
+      <tr><td>Whole</td><td>embed_diverse</td><td>ResNet cosine</td><td>KMeans on top-M candidate embeddings</td><td>diversity in embedding space</td></tr>
+      <tr><td>Whole</td><td>embed_pool_cluster</td><td>ResNet cosine</td><td>KMeans on full pool once</td><td>best-per-cluster per query</td></tr>
+      <tr><td>Whole</td><td>medsiglip_pool_cluster</td><td>MedSigLIP cosine</td><td>KMeans on full pool once</td><td>same selector as embed_pool_cluster</td></tr>
+      <tr><td>Whole</td><td>case_retrieval</td><td>case cosine then slice cosine</td><td>No</td><td>patient-first retrieval</td></tr>
+      <tr><td>Parts</td><td>basic_flair</td><td>N/A</td><td>No</td><td>fixed 3-patient ratio supports</td></tr>
+      <tr><td>Parts</td><td>multimodal</td><td>N/A</td><td>No</td><td>modality selected by part</td></tr>
+      <tr><td>Parts</td><td>embed_diverse</td><td>ResNet cosine</td><td>KMeans on top-M candidate embeddings</td><td>part-ratio post-balance</td></tr>
+      <tr><td>Parts</td><td>allseq_fusion</td><td>per-sequence embed selectors</td><td>inside each modality run</td><td>primary+rescue fusion</td></tr>
+      <tr><td>Parts</td><td>region_aware</td><td>blend(embed cosine, region distance)</td><td>KMeans on concat(embed + weighted region)</td><td>part-visibility pool filter + region bucket minima</td></tr>
+    </tbody>
+  </table>
+
+  <p class="muted" style="margin-top:14px">Saved file: <code>diagrams/approaches-detailed.html</code></p>
+</div>
+</body>
+</html>

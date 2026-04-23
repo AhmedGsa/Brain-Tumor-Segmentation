@@ -8,6 +8,7 @@ data/
 output/
 output_parts/
 output_parts_multimodal/
+output_parts_embed_diverse_region_aware/
 # C extensions
 *.so
 

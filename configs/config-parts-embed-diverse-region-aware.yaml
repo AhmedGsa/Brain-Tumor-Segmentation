@@ -91,6 +91,15 @@ strong_necrosis_ratio: 0.01
 # Try to have at least this many supports in each bucket (swap in from pool by final_score)
 region_diversity_min_per_bucket: 3
 
+# Support-pool visibility filter per target part (fraction over H×W).
+# A support slice is eligible only if target-part ratio >= threshold:
+# - part 1 (necrosis) uses necrosis ratio
+# - part 2 (edema) uses edema ratio
+# - part 4 (enhancing tumor) uses ET ratio
+min_visible_ratio_necrosis: 0.01
+min_visible_ratio_edema: 0.05
+min_visible_ratio_et: 0.01
+
 embedding_backend: resnet18_imagenet
 embedding_weights_path: null
 embed_batch_size: 32
