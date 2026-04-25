@@ -1,0 +1,106 @@
+# UniverSeg - Per-part segmentation with MedSigLIP + embed-diverse (per-query k-means)
+# Run notebooks/universeg-predict-parts-medsiglip-embed-diverse.ipynb
+#
+# Same as config-parts-medsiglip-pool-cluster.yaml except:
+# - NO pool-level clustering.
+# - For each query slice, we:
+#   1) rank support by MedSigLIP cosine similarity,
+#   2) build a candidate set of size `diversity_candidate_count`,
+#   3) run k-means on candidate embeddings,
+#   4) keep one best-similarity representative per cluster.
+
+slices_base: "./data"
+checkpoint: "checkpoints/universeg_v1_nf64_ss64_STA.pt"
+output_dir: "./output_parts_medsiglip_embed_diverse"
+
+# Each part is segmented in its preferred MRI sequence
+part_modality:
+  "1": "t1ce"      # NETC (necrosis)
+  "2": "flair"     # SNFH (edema)
+  "4": "t1ce"      # ET   (enhancing tumor)
+
+tumor_parts: ["1", "2", "4"]
+
+support_case_ids:
+  - BraTS2021_00002
+  - BraTS2021_00005
+  - BraTS2021_00008
+  - BraTS2021_00021
+  - BraTS2021_00028
+  - BraTS2021_00030
+  - BraTS2021_00031
+  - BraTS2021_00032
+  - BraTS2021_00033
+  - BraTS2021_00035
+  - BraTS2021_00036
+  - BraTS2021_00043
+  - BraTS2021_00045
+  - BraTS2021_00046
+  - BraTS2021_00048
+  - BraTS2021_00049
+  - BraTS2021_00051
+  - BraTS2021_00052
+  - BraTS2021_00053
+  - BraTS2021_00054
+  - BraTS2021_00056
+  - BraTS2021_00058
+  - BraTS2021_00059
+  - BraTS2021_00060
+
+query_patient_ids:
+  - BraTS2021_00000
+  - BraTS2021_00003
+  - BraTS2021_00006
+  - BraTS2021_00009
+  - BraTS2021_00011
+  - BraTS2021_00012
+  - BraTS2021_00014
+  - BraTS2021_00016
+  - BraTS2021_00017
+  - BraTS2021_00018
+  - BraTS2021_00019
+  - BraTS2021_00020
+  - BraTS2021_00022
+  - BraTS2021_00024
+  - BraTS2021_00025
+  - BraTS2021_00495
+  - BraTS2021_00621
+
+# ---- Support-selection knobs ----
+n_closest: 30
+n_previous: 0
+
+# candidate pool size (top-M-ish after balancing/filtering) used for
+# per-query k-means diversity
+diversity_candidate_count: 100
+kmeans_random_state: 42
+kmeans_n_init: 10
+
+min_support_slices: 10
+max_cosine_distance: 0.02
+
+# Tumor-balance inside candidate selection (with-part vs without-part)
+min_tumor_ratio: 0.8
+min_tumor_pixels: 50
+
+# ---- Per-part support-pool visibility filter (fraction over H x W) ----
+min_visible_ratio_necrosis: 0.01
+min_visible_ratio_edema: 0.05
+min_visible_ratio_et: 0.01
+
+# ---- MedSigLIP embedder ----
+embedding_backend: medsiglip
+medsiglip_model_id: google/medsiglip-448
+medsiglip_image_size: 448
+embed_batch_size: 8
+medsiglip_fp16: true
+hf_token: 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
+
+# ---- Outputs ----
+save_predictions: true
+save_combined_label_volume: true
+save_comparison_image: true
+viz_slice_indices: [0.25, 0.5, 0.75]
+
+support_viz_num_slices: 6
+support_viz_cols: 6
