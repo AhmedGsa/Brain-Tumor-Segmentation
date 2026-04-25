@@ -1,0 +1,352 @@
+# UniverSeg - BraTS Adult Glioma Challenge submission
+# Run notebooks/universeg-brats-submission.ipynb
+#
+# Pipeline:
+#   1. Slice every modality of every test case from `test_data_dir` on the fly
+#      (no _seg required) keeping the original NIfTI affine + shape.
+#   2. Whole-tumor segmentation:  MedSigLIP + pool-level k-means diversity
+#      (same logic as configs/config-cosine-support-medsiglip-pool-cluster.yaml).
+#   3. Per-part segmentation (NETC / SNFH / ET) using MedSigLIP embeddings on
+#      the per-modality slice pool, with the same `min_visible_ratio` support-pool
+#      filter as configs/config-parts-embed-diverse-region-aware.yaml.
+#   4. Combine per-part predictions into a single BraTS-format label volume
+#      (1 = NETC, 2 = SNFH, 3 = ET, 4 = RC) and save as `<case_id>.nii.gz`
+#      under `submission_dir`, using the original NIfTI affine.
+#
+# Notes:
+# - The new BraTS-Adult-Glioma label code remaps ET from 4 to 3 and adds
+#   RC = 4 (Resection Cavity, not predicted by this pipeline; left as 0).
+# - MedSigLIP is gated. Accept the license at
+#   https://huggingface.co/google/medsiglip-448 and authenticate via
+#   `huggingface-cli login`, set HF_TOKEN env var, or fill `hf_token` below.
+
+# ---- Paths (relative paths are resolved against repo root) ----
+test_data_dir: "./test_data"          # raw test case folders (same layout as ./data)
+support_data_dir: "./data"             # raw training cases (used to build slice pools)
+slices_root: "./data"                  # where pre-sliced .npz are looked up first
+submission_dir: "./output/brats_submission"
+checkpoint: "checkpoints/universeg_v1_nf64_ss64_STA.pt"
+
+# Per-part modality choice (matches the parts notebooks).
+# Each part is segmented in its preferred MRI sequence.
+part_modality:
+  "1": "t1ce"      # NETC (necrosis / non-enhancing tumor core)
+  "2": "flair"     # SNFH (surrounding non-enhancing FLAIR hyperintensity / edema)
+  "4": "t1ce"      # ET   (enhancing tumor)
+
+# BraTS-style mask labels we work with internally.
+# Output remap (applied when writing the submission NIfTI):
+#   internal "1" -> 1 (NETC)
+#   internal "2" -> 2 (SNFH)
+#   internal "4" -> 3 (ET)   <-- BraTS-Adult-Glioma uses 3 instead of 4 for ET
+# RC (= 4 in submission) is not predicted by this pipeline.
+tumor_parts: ["1", "2", "4"]
+output_label_remap:
+  "1": 1
+  "2": 2
+  "4": 3
+
+# ---- Support cases (re-used from config-cosine-support-medsiglip-pool-cluster.yaml) ----
+support_case_ids:
+  - BraTS2021_00002
+  - BraTS2021_00005
+  - BraTS2021_00008
+  - BraTS2021_00021
+  - BraTS2021_00028
+  - BraTS2021_00030
+  - BraTS2021_00031
+  - BraTS2021_00032
+  - BraTS2021_00033
+  - BraTS2021_00035
+  - BraTS2021_00036
+  - BraTS2021_00043
+  - BraTS2021_00045
+  - BraTS2021_00046
+  - BraTS2021_00048
+  - BraTS2021_00049
+  - BraTS2021_00051
+  - BraTS2021_00052
+  - BraTS2021_00053
+  - BraTS2021_00054
+  - BraTS2021_00056
+  - BraTS2021_00058
+  - BraTS2021_00059
+  - BraTS2021_00060
+
+# Optional explicit list of test case IDs (folder names under test_data_dir).
+# Leave empty (or null) to auto-discover every sub-folder of test_data_dir.
+test_case_ids:
+  - BraTS2021_00063
+  - BraTS2021_00064
+  - BraTS2021_00065
+  - BraTS2021_00066
+  - BraTS2021_00067
+  - BraTS2021_00068
+  - BraTS2021_00069
+  - BraTS2021_00070
+  - BraTS2021_00071
+  - BraTS2021_00072
+  - BraTS2021_00073
+  - BraTS2021_00074
+  - BraTS2021_00075
+  - BraTS2021_00076
+  - BraTS2021_00077
+  - BraTS2021_00078
+  - BraTS2021_00079
+  - BraTS2021_00080
+  - BraTS2021_00081
+  - BraTS2021_00082
+  - BraTS2021_00083
+  - BraTS2021_00084
+  - BraTS2021_00085
+  - BraTS2021_00086
+  - BraTS2021_00087
+  - BraTS2021_00088
+  - BraTS2021_00089
+  - BraTS2021_00090
+  - BraTS2021_00091
+  - BraTS2021_00092
+  - BraTS2021_00093
+  - BraTS2021_00094
+  - BraTS2021_00095
+  - BraTS2021_00096
+  - BraTS2021_00097
+  - BraTS2021_00098
+  - BraTS2021_00099
+  - BraTS2021_00100
+  - BraTS2021_00101
+  - BraTS2021_00102
+  - BraTS2021_00103
+  - BraTS2021_00104
+  - BraTS2021_00105
+  - BraTS2021_00106
+  - BraTS2021_00107
+  - BraTS2021_00108
+  - BraTS2021_00109
+  - BraTS2021_00110
+  - BraTS2021_00111
+  - BraTS2021_00112
+  - BraTS2021_00113
+  - BraTS2021_00114
+  - BraTS2021_00115
+  - BraTS2021_00116
+  - BraTS2021_00117
+  - BraTS2021_00118
+  - BraTS2021_00119
+  - BraTS2021_00120
+  - BraTS2021_00121
+  - BraTS2021_00122
+  - BraTS2021_00123
+  - BraTS2021_00124
+  - BraTS2021_00125
+  - BraTS2021_00126
+  - BraTS2021_00127
+  - BraTS2021_00128
+  - BraTS2021_00129
+  - BraTS2021_00130
+  - BraTS2021_00131
+  - BraTS2021_00132
+  - BraTS2021_00133
+  - BraTS2021_00134
+  - BraTS2021_00135
+  - BraTS2021_00136
+  - BraTS2021_00137
+  - BraTS2021_00138
+  - BraTS2021_00139
+  - BraTS2021_00140
+  - BraTS2021_00141
+  - BraTS2021_00142
+  - BraTS2021_00143
+  - BraTS2021_00144
+  - BraTS2021_00145
+  - BraTS2021_00146
+  - BraTS2021_00147
+  - BraTS2021_00148
+  - BraTS2021_00149
+  - BraTS2021_00150
+  - BraTS2021_00151
+  - BraTS2021_00152
+  - BraTS2021_00153
+  - BraTS2021_00154
+  - BraTS2021_00155
+  - BraTS2021_00156
+  - BraTS2021_00157
+  - BraTS2021_00158
+  - BraTS2021_00159
+  - BraTS2021_00160
+  - BraTS2021_00161
+  - BraTS2021_00162
+  - BraTS2021_00163
+  - BraTS2021_00164
+  - BraTS2021_00165
+  - BraTS2021_00166
+  - BraTS2021_00167
+  - BraTS2021_00168
+  - BraTS2021_00169
+  - BraTS2021_00170
+  - BraTS2021_00171
+  - BraTS2021_00172
+  - BraTS2021_00173
+  - BraTS2021_00174
+  - BraTS2021_00175
+  - BraTS2021_00176
+  - BraTS2021_00177
+  - BraTS2021_00178
+  - BraTS2021_00179
+  - BraTS2021_00180
+  - BraTS2021_00181
+  - BraTS2021_00182
+  - BraTS2021_00183
+  - BraTS2021_00184
+  - BraTS2021_00185
+  - BraTS2021_00186
+  - BraTS2021_00187
+  - BraTS2021_00188
+  - BraTS2021_00189
+  - BraTS2021_00190
+  - BraTS2021_00191
+  - BraTS2021_00192
+  - BraTS2021_00193
+  - BraTS2021_00194
+  - BraTS2021_00195
+  - BraTS2021_00196
+  - BraTS2021_00197
+  - BraTS2021_00198
+  - BraTS2021_00199
+  - BraTS2021_00200
+  - BraTS2021_00201
+  - BraTS2021_00202
+  - BraTS2021_00203
+  - BraTS2021_00204
+  - BraTS2021_00205
+  - BraTS2021_00206
+  - BraTS2021_00207
+  - BraTS2021_00208
+  - BraTS2021_00209
+  - BraTS2021_00210
+  - BraTS2021_00211
+  - BraTS2021_00212
+  - BraTS2021_00213
+  - BraTS2021_00214
+  - BraTS2021_00215
+  - BraTS2021_00216
+  - BraTS2021_00217
+  - BraTS2021_00218
+  - BraTS2021_00219
+  - BraTS2021_00220
+  - BraTS2021_00221
+  - BraTS2021_00222
+  - BraTS2021_00223
+  - BraTS2021_00224
+  - BraTS2021_00225
+  - BraTS2021_00226
+  - BraTS2021_00227
+  - BraTS2021_00228
+  - BraTS2021_00229
+  - BraTS2021_00230
+  - BraTS2021_00231
+  - BraTS2021_00232
+  - BraTS2021_00233
+  - BraTS2021_00234
+  - BraTS2021_00235
+  - BraTS2021_00236
+  - BraTS2021_00237
+  - BraTS2021_00238
+  - BraTS2021_00239
+  - BraTS2021_00240
+  - BraTS2021_00241
+  - BraTS2021_00242
+  - BraTS2021_00243
+  - BraTS2021_00244
+  - BraTS2021_00245
+  - BraTS2021_00246
+  - BraTS2021_00247
+  - BraTS2021_00248
+  - BraTS2021_00249
+  - BraTS2021_00250
+  - BraTS2021_00251
+  - BraTS2021_00252
+  - BraTS2021_00253
+  - BraTS2021_00254
+  - BraTS2021_00255
+  - BraTS2021_00256
+  - BraTS2021_00257
+  - BraTS2021_00258
+  - BraTS2021_00259
+  - BraTS2021_00260
+  - BraTS2021_00261
+  - BraTS2021_00262
+  - BraTS2021_00263
+  - BraTS2021_00264
+  - BraTS2021_00265
+  - BraTS2021_00266
+  - BraTS2021_00267
+  - BraTS2021_00268
+  - BraTS2021_00269
+  - BraTS2021_00270
+  - BraTS2021_00271
+  - BraTS2021_00272
+  - BraTS2021_00273
+  - BraTS2021_00274
+  - BraTS2021_00275
+  - BraTS2021_00276
+  - BraTS2021_00277
+  - BraTS2021_00278
+  - BraTS2021_00279
+  - BraTS2021_00280
+  - BraTS2021_00281
+
+# ---- Slice extraction (same defaults as brats-slice-pipeline) ----
+slice_size: 128
+min_nonzero_ratio: 0.10
+
+# ---- Common support-selection knobs ----
+n_closest: 30
+n_previous: 0
+
+diversity_candidate_count: 100
+kmeans_random_state: 42
+kmeans_n_init: 10
+
+min_support_slices: 10
+max_cosine_distance: 0.02
+
+# ---- Whole-tumor specific ----
+whole_min_tumor_ratio: 0.8
+whole_min_tumor_pixels: 80
+
+# ---- Tumor-parts specific ----
+parts_min_part_ratio: 0.8
+parts_min_part_pixels: 50
+# Filter the support pool of each part to slices where the target part's
+# pixel ratio (over H x W) is at least the threshold below.
+min_visible_ratio_necrosis: 0.01
+min_visible_ratio_edema: 0.05
+min_visible_ratio_et: 0.01
+
+# ---- Combination rules ----
+# Probability threshold used to binarize each per-part prediction.
+part_threshold: 0.5
+# Same threshold for whole-tumor (used for `intersect_with_whole_tumor`).
+whole_threshold: 0.5
+# When true, zero out per-part predictions outside the predicted whole-tumor
+# mask (acts as a noise filter using the FLAIR-based whole-tumor map).
+intersect_with_whole_tumor: true
+# Priority order when several parts overlap on the same voxel.
+# First label "wins" so write order is bg -> SNFH -> NETC -> ET.
+part_priority: ["2", "1", "4"]
+
+# ---- MedSigLIP embedder settings (shared by whole tumor + parts) ----
+embedding_backend: medsiglip
+medsiglip_model_id: google/medsiglip-448
+medsiglip_image_size: 448
+embed_batch_size: 8
+medsiglip_fp16: true
+# Optional Hugging Face token. Prefer setting HF_TOKEN env var or running
+# `huggingface-cli login` instead of hard-coding here.
+hf_token: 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
+
+# ---- Outputs ----
+save_intermediate_npz: true     # save (pred_128, pred_vol) per case in submission_dir
+save_comparison_image: true     # one composite PNG per case (3 slice positions)
+viz_slice_indices: [0.25, 0.5, 0.75]
