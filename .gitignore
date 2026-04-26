@@ -3,12 +3,19 @@ __pycache__/
 *.py[cod]
 *$py.class
 
+all_legacy_scores (1).csv
+all_scores (1).csv
+numbered_folders.txt
 # data
 data/
 output/
 output_parts/
 output_parts_multimodal/
 output_parts_embed_diverse_region_aware/
+submission/
+submission_previews/
+submission_casewise_dice_vs_lesionwise.csv
+submission_casewise_scores_unified.csv
 # C extensions
 *.so
 
