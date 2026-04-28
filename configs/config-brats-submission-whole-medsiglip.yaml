@@ -1,0 +1,70 @@
+# UniverSeg - Whole tumor only submission (MedSigLIP + pool-level k-means diversity)
+# Run notebooks/universeg-brats-submission-whole-medsiglip.ipynb
+
+test_data_dir: "./test_data"          # raw test case folders
+support_data_dir: "./data"            # raw training/support cases
+slices_root: "./data"                 # where sliced npz are looked up/stored
+submission_dir: "./submission_whole"
+checkpoint: "checkpoints/universeg_v1_nf64_ss64_STA.pt"
+
+# Explicit test cases to process. Leave [] to auto-discover all folders in test_data_dir.
+test_case_ids: []
+
+# Support pool (same as medsiglip pool-cluster configs)
+support_case_ids:
+  - BraTS2021_00002
+  - BraTS2021_00005
+  - BraTS2021_00008
+  - BraTS2021_00021
+  - BraTS2021_00028
+  - BraTS2021_00030
+  - BraTS2021_00031
+  - BraTS2021_00032
+  - BraTS2021_00033
+  - BraTS2021_00035
+  - BraTS2021_00036
+  - BraTS2021_00043
+  - BraTS2021_00045
+  - BraTS2021_00046
+  - BraTS2021_00048
+  - BraTS2021_00049
+  - BraTS2021_00051
+  - BraTS2021_00052
+  - BraTS2021_00053
+  - BraTS2021_00054
+  - BraTS2021_00056
+  - BraTS2021_00058
+  - BraTS2021_00059
+  - BraTS2021_00060
+
+# Slice extraction
+slice_size: 128
+min_nonzero_ratio: 0.10
+
+# Support selection
+n_closest: 30
+n_previous: 0
+diversity_candidate_count: 100
+kmeans_random_state: 42
+kmeans_n_init: 10
+min_support_slices: 10
+max_cosine_distance: 0.02
+min_tumor_ratio: 0.8
+min_tumor_pixels: 80
+
+# Output threshold and output label value for foreground WT voxels
+whole_threshold: 0.5
+output_foreground_label: 1
+
+# MedSigLIP
+embedding_backend: medsiglip
+medsiglip_model_id: google/medsiglip-448
+medsiglip_image_size: 448
+embed_batch_size: 8
+medsiglip_fp16: true
+hf_token: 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
+
+# Optional artifacts
+save_intermediate_npz: true
+save_comparison_image: true
+viz_slice_indices: [0.25, 0.5, 0.75]
