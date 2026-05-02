@@ -98,7 +98,7 @@ medsiglip_model_id: google/medsiglip-448
 medsiglip_image_size: 448
 wt_embed_batch_size: 8
 medsiglip_fp16: true
-hf_token: null
+hf_token: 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
 
 save_predictions: true
 save_combined_label_volume: true
