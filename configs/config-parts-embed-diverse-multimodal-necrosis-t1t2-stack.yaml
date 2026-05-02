@@ -79,4 +79,3 @@ support_viz_cols: 6
 necrosis_stack_modalities:
 - t1
 - t2
-necrosis_stack_mode: mean
