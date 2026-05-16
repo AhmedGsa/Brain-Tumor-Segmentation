@@ -1,0 +1,313 @@
+CHAPTER 2
+FEW-SHOT SEGMENTATION
+
+
+2.1 Introduction
+
+Medical image segmentation has achieved strong performance when large annotated datasets are available and when train and test data follow similar acquisition protocols. In clinical practice, however, annotated volumes remain costly to produce, patient populations differ, and task definitions may change (whole tumour versus sub-regions, different MRI sequences, or challenge-specific label conventions). Few-shot segmentation addresses this setting by using only a small labelled support set to segment new, unlabelled query cases.
+
+In this project, few-shot segmentation is implemented through UniVerSeg, a universal few-shot model that conditions prediction on a set of support image–mask pairs rather than on task-specific weights trained from scratch. The pretrained UniVerSeg checkpoint is kept frozen. Adaptation to BraTS-style brain tumour segmentation is achieved at inference time by (i) constructing appropriate support pools, (ii) selecting which support slices to present to the model for each query slice, and (iii) routing multimodal MRI inputs according to the tumour region being segmented.
+
+This chapter introduces the concepts required to understand that pipeline. Section 2.2 defines support and query sets and contrasts few-shot inference with classical supervised training. Section 2.3 formalises the problem as used in the project: slice-based inference, fixed UniVerSeg weights, and separate support pools for whole tumour versus tumour parts. Section 2.4 discusses universal, task-conditioned segmentation and sources of variability across patients and modalities. Section 2.5 presents UniVerSeg at the level needed for the thesis and describes how support and query interact in the implemented system. Section 2.6 situates the work among related few-shot and medical few-shot approaches. Section 2.7 states the research gap addressed by this work—primarily multimodal support retrieval, embedding choice, diversity of supports, and deployment constraints—before Section 2.8 concludes. Detailed data preparation is covered in Chapter 3; the full proposed architecture and modules are developed in Chapter 4; quantitative and qualitative results appear in Chapter 5.
+
+
+2.2 Few-Shot Learning Concepts for Segmentation
+
+Few-shot learning refers to learning or inference regimes in which only a limited number of labelled examples are available for a new task. In segmentation, the task is to assign a label to each pixel (or voxel) of an image. Few-shot segmentation (FSS) extends this idea: given a small support set of labelled images, the system must segment new query images of the same semantic task without access to large-scale training labels for those queries at test time.
+
+In classical fully supervised segmentation, a network is trained on thousands of annotated cases; at test time, only the query image is required. In few-shot segmentation, both labelled supports and the query image are used at inference time. The model must generalise from a handful of examples. This is particularly relevant in medical imaging, where expert annotation is expensive and where hold-out patients may differ in scanner, protocol, or pathology appearance.
+
+
+2.2.1 Support set and query set
+
+The support set is the collection of labelled examples used to specify what should be segmented. Each support item typically consists of an image and a corresponding segmentation mask. In this project, supports are drawn from a predefined list of BraTS-style training cases (support case identifiers in configuration files). For each support case, the volume is reduced to a stack of two-dimensional slices stored in slice archives; each slice is associated with metadata such as its index along the anatomical axis (z_indices) and the original three-dimensional shape of the volume.
+
+The query is the case (or slice) to be segmented. For each query slice, the system must produce a predicted mask. Ground-truth masks on query cases are used only for evaluation (e.g. Dice score), not for selecting support slices during inference, except where optional temporal context uses a previously predicted mask on the same patient as an additional support (n_previous parameter in the implementation).
+
+Operationally:
+
+  - Support pool: all slices from all support patients for a given task definition (whole tumour mask or a specific part mask), possibly filtered by modality-specific directories.
+
+  - Per-query selection: from that pool, a subset of K support slices is chosen for each query slice (K corresponds to n_closest in the project configuration, e.g. 30).
+
+  - Inference: UniVerSeg receives the query image and the K selected (image, mask) pairs and outputs a segmentation for the query slice.
+
+A useful mental model is that the support set answers the question “what does the target structure look like in labelled examples?” while the query asks “where is that structure in this new slice?” Selection of which supports to show is critical: poor supports lead to poor segmentation even when the underlying UniVerSeg weights are strong.
+
+[Figure 2.1 suggested: schematic diagram with a large support pool on the left, a selection block, K support pairs, UniVerSeg, and query output on the right.]
+
+
+2.2.2 K-shot intuition and difference from full supervised training
+
+The term K-shot traditionally indicates that K labelled examples are available for a new task. In meta-learning, one often speaks of N-way K-shot classification; in segmentation, K may refer to K support images or K support volumes.
+
+In this project, K is realised at slice level: for each query slice, approximately n_closest support slices are passed to UniVerSeg (e.g. K = 30). Those slices may come from many different support patients; they are not necessarily K patients with one slice each. Thus “shot” here means “number of support exemplars per forward pass,” not “number of patients in the dataset.”
+
+Comparison with full supervised training (e.g. nnU-Net style):
+
+  (1) Training phase: Supervised methods learn millions of parameters from large annotated cohorts. This project does not retrain UniVerSeg on BraTS data in the main pipeline; weights remain fixed to a released checkpoint (universeg_v1_nf64_ss64_STA.pt).
+
+  (2) Test-time inputs: Supervised models take only the query image. Few-shot models take the query image plus selected supports.
+
+  (3) Adaptation mechanism: Supervised adaptation happens during training. Here, adaptation happens through support pool design, embedding-based retrieval, diversity selection, and multimodal routing—not through gradient updates on the segmenter.
+
+  (4) Labels required at deployment: Few-shot deployment still requires labelled supports (from other patients). It does not eliminate the need for annotations; it reduces the need for annotations on every new patient.
+
+This distinction must be stated clearly in the thesis: the scientific contribution is not “training a new U-Net on BraTS,” but “designing and evaluating an inference-time framework around UniVerSeg for multimodal brain tumour parts and whole tumour, with systematic support selection strategies.”
+
+
+2.3 Problem Formulation Used in this Project
+
+This section states the problem in notation aligned with Chapters 4 and 5.
+
+
+2.3.1 Slice-based few-shot inference with a fixed UniVerSeg checkpoint
+
+Let each MRI case be processed into a sequence of two-dimensional slices. For a query case c_q and slice index i, denote the query image I_q,i (after preprocessing and resizing to the working resolution, 128×128 in the implementation).
+
+Let the support pool for a given task be S = {(I_j, M_j)}_{j=1}^{N}, where M_j is the mask for that task on support slice j (binary or part-specific mask).
+
+For each query slice (c_q, i), a selection function Select produces a subset S_q,i subset S with |S_q,i| = K:
+
+  S_q,i = Select(S, I_q,i; theta)
+
+where theta denotes hyperparameters (similarity thresholds, diversity settings, ratio constraints, embedding model choice, etc.).
+
+The segmenter f_UniVerSeg is fixed (pretrained). The predicted mask for the query slice is:
+
+  M_hat_q,i = f_UniVerSeg(I_q,i, S_q,i)
+
+In code, f_UniVerSeg is invoked slice by slice; predictions are assembled into a volume using stored z_indices and original_shape for resizing and NIfTI export (Chapter 3).
+
+Important assumptions and choices:
+
+  (a) Two-dimensional inference: Context along the slice axis is limited unless n_previous adds prior-slice predictions as extra supports.
+
+  (b) Frozen f: No backpropagation through UniVerSeg during project experiments.
+
+  (c) Select is the main design variable studied: ResNet embeddings with embed-diverse k-means; MedSigLIP embeddings with pool-level clustering for whole tumour; optional mask-aware embeddings and whole-tumour-proxy masking for queries in extended variants.
+
+
+2.3.2 Support pools: whole tumour versus per-part masks
+
+BraTS-style segmentation can target different label definitions. This project uses two complementary pool types:
+
+  (1) Whole tumour (WT) pool: Each support item uses the binary whole-tumour mask (masks in FLAIR slice archives). Used for whole-tumour prediction and for workflows that predict WT first (e.g. MedSigLIP pool-cluster pipeline, WT-proxy embedding for part tasks).
+
+  (2) Per-part pools: Separate pools for BraTS internal part labels used in the project—typically masks_1 (necrosis / NETC), masks_2 (oedema / SNFH), masks_4 (enhancing tumour / ET). Each part has its own support pool built from the same support patients but with part-specific masks and often part-specific MRI modality directories.
+
+Rationale:
+
+  - Appearance and prevalence differ: enhancing tumour, oedema, and necrosis have different contrast and occupy different fractions of slices.
+
+  - Support selection constraints are part-aware: min_tumor_ratio and min_visible_ratio refer to the fraction of selected supports where the current part mask is present (above min_tumor_pixels), not merely where any tumour exists.
+
+  - Modality routing: part_modality in configuration assigns preferred sequences per part (e.g. FLAIR for oedema, T1ce for ET), reflecting clinical practice and project experiments.
+
+Table 2.1 (suggested) summarises task–mask–modality–selection strategy as implemented.
+
+  Task          | Mask key   | Typical modality        | Selection (project)
+  --------------|------------|-------------------------|----------------------------------
+  Whole tumour  | masks      | FLAIR                   | MedSigLIP, pool-cluster
+  Part 1 (nec.) | masks_1    | T1ce or stacked T1+T2+… | ResNet, embed-diverse
+  Part 2 (oed.) | masks_2    | FLAIR                   | ResNet, embed-diverse
+  Part 4 (ET)   | masks_4    | T1ce                    | ResNet, embed-diverse
+
+Necrosis experiments may stack three modalities (e.g. T1, T2, T1ce) into a multi-channel slice tensor aligned on common z_indices; UniVerSeg still receives a single-channel reduction at inference where required by the checkpoint (implementation detail in Chapter 4).
+
+
+2.4 Universal and Task-Conditioned Segmentation
+
+
+2.4.1 Conditioning on support image–mask pairs
+
+Universal segmentation models aim to perform many segmentation tasks with one architecture by changing the conditioning information rather than the task-specific head weights. UniVerSeg follows this paradigm: the query image is processed together with a set of support images and their masks. The supports implicitly define the semantic target (e.g. “segment what looks like these masks”).
+
+From an implementation standpoint, the user does not fine-tune a new output layer per part. Instead, one changes (1) which mask channel is stored in the support pool, (2) which MRI modality feeds the images, and (3) which support slices are selected. That is task conditioning via exemplars.
+
+This has two consequences for the thesis narrative:
+
+  - Strength: One model handles whole tumour and multiple parts without separate trained networks per part.
+
+  - Limitation: Performance depends heavily on support quality and on whether supports match the query in appearance and modality.
+
+
+2.4.2 Task variability across patients and modalities
+
+Several sources of variability affect few-shot brain tumour segmentation in this project:
+
+  (1) Inter-patient variability: Tumour size, location, multifocality, and resection cavities differ. Embedding-based retrieval assumes that some support slices are visually similar to the query slice.
+
+  (2) Inter-modality variability: T1, T1ce, T2, and FLAIR exhibit different tissue contrast. Using the wrong modality for a part can weaken similarity estimates and segmentations.
+
+  (3) Intra-volume variability: Only a subset of slices contains tumour; many slices are normal brain. Without ratio constraints, top-similarity selection might favour structurally similar but tumour-free supports, degrading few-shot behaviour.
+
+  (4) Inter-modality slice alignment: When stacking or combining modalities, slice counts may differ per sequence for the same patient. The project aligns modalities by intersection of z_indices rather than assuming identical slice lists.
+
+  (5) Label variability: Internal part masks versus challenge submission labels require explicit remapping (Chapter 4). Evaluation must state which label definition was used.
+
+These factors motivate both multimodal routing (Section 2.7.1) and diversity / ratio mechanisms (Section 2.7.2).
+
+
+2.5 UniVerSeg
+
+
+2.5.1 Architecture overview
+
+UniVerSeg is a few-shot segmentation architecture designed to accept a variable number of support image–mask pairs and produce a dense prediction for a query image. At a high level, it follows an encoder–decoder philosophy: visual features are extracted from the query and from each support; support masks provide spatial guidance; information is aggregated so that the query branch can be decoded into a segmentation map.
+
+The pretrained checkpoint used in this project (universeg_v1_nf64_ss64_STA.pt) expects inputs prepared in the form used by the official UniVerSeg inference code: support images and masks resized to the working resolution, normalised intensities, and a forward pass that returns a real-valued map converted to probabilities via a sigmoid and then thresholded for binary masks.
+
+The thesis does not re-derive every layer of UniVerSeg; the reader is referred to the original publication for architectural details. For this work, the important points are:
+
+  - Input: one query slice + K support (image, mask) pairs.
+
+  - Output: one segmentation map per query slice (128×128 in the pipeline, then resized to full slice resolution for volume assembly).
+
+  - Weights: fixed during all project experiments reported in Chapter 5.
+
+[Figure 2.2 suggested: high-level UniVerSeg diagram—query branch, support branch, fusion, decoder—adapted from paper with citation.]
+
+
+2.5.2 Principle of support–query interaction as used in the implemented pipeline
+
+The implemented pipeline wraps UniVerSeg in a per-slice loop over query cases. For each query slice, the following steps occur (conceptual order; exact modules in Chapter 4):
+
+  Step 1 — Build or load support pool S for the task (WT or part p).
+
+  Step 2 — Compute embedding e(I_q) of the query slice (and optionally a masked variant of the query for embedding only, e.g. multiplied by a predicted whole-tumour mask in the WT-proxy variant).
+
+  Step 3 — For each support j in S, compute similarity s_j = cosine(e(I_q), e(I_j)) using embeddings precomputed for the pool (ResNet-18 or MedSigLIP depending on pipeline).
+
+  Step 4 — Form a candidate set: top-M most similar supports (diversity_candidate_count), optionally filtered by maximum cosine distance (max_cosine_distance).
+
+  Step 5 — Enforce diversity and balance:
+        - Embed-diverse (per-part, ResNet): k-means on embeddings of candidates; pick best-similarity representative per cluster; enforce min_tumor_ratio / min_visible_ratio so enough supports contain the target part.
+        - Pool-cluster (whole tumour, MedSigLIP): k-means once on the entire pool; per query, pick best-similarity slice per cluster; then apply ratio and distance rules.
+
+  Step 6 — Assemble S_q,i = {(I_j, M_j)} for selected indices j.
+
+  Step 7 — Optionally append temporal supports: previous query-slice image and/or previous prediction as additional pairs if n_previous > 0.
+
+  Step 8 — Forward pass: M_hat_q,i = f_UniVerSeg(I_q,i, S_q,i).
+
+  Step 9 — Store prediction; after all slices, rebuild 3D volume and export or evaluate.
+
+Pseudocode (slice loop):
+
+  For each query case c_q
+    Load query slices and metadata
+    For each slice index i
+      S_q <- SelectSupports(pool, query_slice_i, hyperparameters)
+      Optionally augment S_q with previous-slice supports
+      pred_i <- UniVerSeg(query_slice_i, S_q)
+    Reconstruct volume from {pred_i} and z_indices
+    Evaluate vs ground truth if available
+
+Support selection (Steps 2–6) is where this project adds methodology beyond “run UniVerSeg with random supports.” Chapter 5 compares selection strategies and multimodal choices.
+
+
+2.6 Related Work in Few-Shot and Medical Few-Shot Segmentation
+
+Few-shot segmentation has been studied along several lines. Prototype-based and metric-based methods embed images into a feature space and segment queries by comparing them to support features. Fine-tuning approaches adapt a backbone with a small number of gradient steps on support labels. Meta-learning methods such as MAML learn initialisation parameters that adapt quickly to new tasks. More recently, transformer-based and foundation-model-based approaches explore in-context segmentation using large pretraining.
+
+In medical imaging, few-shot segmentation has been applied to organs, lesions, and brain tumours. Challenges include class imbalance, small structures, and domain shift between institutions. BraTS has historically been addressed primarily by fully supervised 3D methods (including nnU-Net and its variants), which achieve strong benchmarks when full training labels are available.
+
+UniVerSeg (universal few-shot segmenter) represents a different line: one pretrained model for many tasks, conditioned on supports. It is directly relevant as the backbone of this thesis.
+
+Relation of prior work to this project:
+
+  - Supervised BraTS methods (e.g. nnU-Net): strong baseline and, in some experiments, source of pseudo-reference masks for comparison—not equivalent to the few-shot setting.
+
+  - Few-shot medical segmentation papers: motivate small-data regimes; often different backbones or episodic training—rarely the same support-selection engineering under multimodal slices.
+
+  - UniVerSeg: provides f_UniVerSeg; does not specify BraTS multimodal support pools or embedding-based diversity selection.
+
+  - Metric / embedding retrieval in medical imaging: motivates ResNet and MedSigLIP for support ranking.
+
+The thesis does not claim state-of-the-art on BraTS leaderboard unless Chapter 5 demonstrates it with official metrics. It claims a structured few-shot inference framework and comparative analysis of support-selection design choices.
+
+
+2.7 Research Gap Addressed by this Work
+
+The original UniVerSeg framework demonstrates that a universal few-shot model can segment diverse tasks when appropriate supports are provided. It does not fully specify how supports should be chosen for multimodal BraTS brain tumour segmentation at slice level, nor how to combine whole-tumour and sub-region tasks in a challenge-oriented workflow. The gap addressed by this thesis is therefore methodological and engineering: inference-time support construction under clinical and multimodal constraints.
+
+
+2.7.1 Multimodal support retrieval and embedding choice
+
+Gap: A single similarity metric on raw intensities is insufficient when different tumour parts are best visible in different MRI sequences, and when support pools mix patients with heterogeneous appearance.
+
+Project response:
+
+  - Per-part modality routing via configuration (part_modality).
+
+  - Embedding-based retrieval using ResNet-18 (ImageNet) for per-part embed-diverse selection.
+
+  - MedSigLIP (medical vision-language model) for whole-tumour pool embedding and pool-cluster selection, requiring gated-model access.
+
+  - Extended variants: mask-aware support embeddings (multiply support image by part mask before embedding); query embedding masked by predicted whole tumour (WT-proxy) for part tasks—embedding only, while UniVerSeg still receives full-intensity query slices unless otherwise stated.
+
+  - Necrosis-specific exploration of stacked multi-sequence input (e.g. T1 + T2 + T1ce) with alignment on common z_indices across modalities.
+
+Open research questions stated honestly: optimal embedding for medical MRI; whether MedSigLIP always outperforms ResNet for parts; cost and licensing of gated models.
+
+
+2.7.2 Diversity of support examples and robustness
+
+Gap: Selecting the top-K most similar supports can yield redundant slices (same patient, adjacent slices, similar appearance) and insufficient coverage of tumour appearance, harming few-shot generalisation.
+
+Project response:
+
+  - Embed-diverse: rank pool by similarity, take top-M candidates, cluster embeddings with k-means, select one representative per cluster (highest similarity to query within cluster), then trim to K with ratio constraints.
+
+  - Pool-cluster: cluster entire support pool once (MedSigLIP WT path); per query, choose best match per cluster before applying K and ratio rules.
+
+  - Balance constraints: min_tumor_ratio and min_tumor_pixels ensure a minimum fraction of supports actually containing the target region (whole tumour or current part).
+
+  - max_cosine_distance discards supports below a similarity threshold to avoid poor matches.
+
+These mechanisms are evaluated comparatively in Chapter 5.
+
+
+2.7.3 Practical constraints for challenge-oriented deployment
+
+Gap: Academic few-shot demos often stop at 2D Dice on a validation set. Clinical challenges require 3D NIfTI outputs, consistent label IDs, affine preservation, batch processing of test cases, and combination rules when predicting multiple sub-regions plus whole tumour.
+
+Project response:
+
+  - Submission notebooks: on-the-fly slicing of test NIfTI, MedSigLIP WT path, per-part MedSigLIP or ResNet paths, merging predictions with label priority and optional intersection with whole tumour.
+
+  - Manifests and configuration-driven case lists for reproducibility.
+
+  - Evaluation notebooks: merge legacy and lesion-wise scores; visualise submissions; compare WT predictions to nnU-Net-derived whole tumour where explicitly framed as proxy reference, not official hidden test ground truth.
+
+This gap connects few-shot methodology to deployable artefacts—relevant for a state engineering thesis (PFE).
+
+
+2.8 Conclusion
+
+This chapter introduced few-shot segmentation and positioned the project relative to classical supervised learning. It defined support and query sets, formalised slice-based inference with a fixed UniVerSeg checkpoint, and distinguished whole-tumour from per-part support pools. Universal task conditioning via support image–mask pairs was explained, along with variability across patients and modalities. UniVerSeg was presented as the frozen segmenter, while support–query interaction in the implemented pipeline was described as a loop of embedding-based selection followed by few-shot forward passes.
+
+The research gap addressed by this work lies not in replacing UniVerSeg with a new architecture, but in designing and evaluating support selection and multimodal inference strategies for BraTS-style brain tumour segmentation, including diversity mechanisms, medical embeddings, region-aware constraints, and challenge-oriented outputs. Chapter 3 describes data and preprocessing; Chapter 4 details the proposed architecture; Chapter 5 reports experiments, ablations, and discussion.
+
+
+REFERENCES (to be completed in thesis bibliography)
+
+  - UniVerSeg original paper and repository.
+  - BraTS challenge descriptions and label definitions.
+  - nnU-Net and medical segmentation surveys as cited in Chapter 1.
+  - MedSigLIP / medical vision-language models (gated access).
+  - Representative few-shot segmentation and medical few-shot segmentation papers selected during literature review.
+
+
+LIST OF NOTATION (optional box for Chapter 2)
+
+  I_q,i     Query image for case c_q, slice i
+  M_j       Support or ground-truth mask
+  M_hat     Predicted mask
+  S         Support pool
+  S_q,i     Selected supports for query slice i
+  K         Number of supports (n_closest)
+  e(.)      Embedding function (ResNet or MedSigLIP)
+  f         UniVerSeg segmenter (frozen)
+  theta     Hyperparameters for selection

@@ -1,0 +1,495 @@
+CHAPTER 4
+PROPOSED ARCHITECTURE
+
+
+4.1 Introduction
+
+Chapter 2 introduced few-shot segmentation and the role of UniVerSeg as a frozen universal segmenter. Chapter 3 (data and preprocessing) describes how BraTS volumes are converted into slice archives, normalised, and organised by modality. This chapter presents the proposed architecture: an inference-time framework that wraps UniVerSeg with configurable support pools, embedding-based retrieval, diversity selection, region-aware constraints, and challenge-oriented volume assembly.
+
+The architecture does not introduce a new trainable segmentation backbone. Instead, it decomposes the system into modular stages that can be swapped or combined through YAML configuration files and Jupyter notebooks:
+
+  (1) Support pool construction (whole tumour vs per-part masks, per-modality slice directories).
+
+  (2) Embedding computation and similarity ranking (ResNet-18 or MedSigLIP).
+
+  (3) Diversity and balance selection (embed-diverse or pool-cluster, with ratio and distance filters).
+
+  (4) Few-shot forward pass (UniVerSeg on query slice + K selected supports).
+
+  (5) Optional temporal supports (previous-slice image and/or prediction).
+
+  (6) Volume reconstruction, label fusion, remapping, and NIfTI export for evaluation or BraTS submission.
+
+The same conceptual pipeline is instantiated in several notebooks (e.g. per-part multimodal embed-diverse, MedSigLIP whole-tumour pool-cluster, WT-proxy two-phase pipeline, necrosis stack variant, and BraTS submission). Section 4.2 gives a global view; Sections 4.3–4.7 detail each module; Section 4.8 concludes. Quantitative comparison of variants appears in Chapter 5.
+
+[Figure 4.1 suggested: end-to-end block diagram — data/slice archives → pool builder → embedder → selector → UniVerSeg → volume merge → NIfTI.]
+
+
+4.2 Architecture Overview
+
+
+4.2.1 Slice-based task formulation with a frozen UniVerSeg checkpoint
+
+The proposed system operates on two-dimensional slices extracted from three-dimensional MRI volumes (see Chapter 3). Each forward pass of UniVerSeg processes:
+
+  - One query slice I_q at working resolution 128×128 (after intensity normalisation and resizing).
+
+  - K support pairs {(I_j, M_j)}_{j=1}^{K}, where M_j is the mask for the current task on support slice j.
+
+The checkpoint universeg_v1_nf64_ss64_STA.pt is loaded once and kept frozen. No gradient updates are applied to UniVerSeg in the main experimental and submission pipelines. All task-specific behaviour is induced by (a) which mask channel defines the support pool, (b) which MRI modality supplies the images, and (c) how supports are selected for each query slice.
+
+Processing is organised as an outer loop over query patients and an inner loop over slice indices i aligned with stored z_indices. After all slices are predicted, binary or multi-label maps are stacked along the slice axis, resized to the original in-plane dimensions (original_shape), and written as a three-dimensional volume.
+
+
+4.2.2 Inputs, outputs, and conditioning signals
+
+Inputs
+
+  (1) Query image slice I_q,i: single-channel MRI, modality chosen by part_modality or by whole-tumour settings (typically FLAIR for whole tumour).
+
+  (2) Support pool S: pre-indexed list of support slices from support_case_ids (on the order of twenty training cases in the project configuration), each with image, mask, patient id, z index, and original volume shape metadata stored in .npz archives under slices_{modality} or slices_base.
+
+  (3) Selection hyperparameters theta: n_closest (K), diversity_candidate_count (M), max_cosine_distance, min_tumor_ratio, min_tumor_pixels, k-means settings, embedding backend, optional visibility thresholds for parts, etc.
+
+  (4) Optional conditioning beyond supports: n_previous prior query slices from the same patient; predicted whole-tumour mask for WT-proxy query embeddings (Section 4.6.2); multi-channel stack for necrosis (Section 4.6.3).
+
+Outputs
+
+  (1) Per-slice probability map or binary mask at 128×128.
+
+  (2) Per-case volume pred_vol in original slice geometry, stored in .npz for evaluation notebooks.
+
+  (3) Combined label volume for multi-part runs (internal labels 1, 2, 4 merged with priority rules).
+
+  (4) Challenge submission file <case_id>.nii.gz with preserved affine from the source NIfTI (submission pipeline).
+
+Conditioning signals
+
+UniVerSeg is conditioned on support image–mask pairs: the masks tell the model which region semantics to reproduce on the query. The embedding-based selector is a separate module that does not replace this conditioning; it chooses which exemplars are most informative. Thus the architecture has two levels of conditioning:
+
+  - Semantic conditioning: support masks (whole tumour or masks_1 / masks_2 / masks_4).
+
+  - Exemplar conditioning: which K slices are passed, controlled by visual similarity and diversity.
+
+
+4.3 Core Inference Pipeline
+
+
+4.3.1 Support pool construction for whole tumour and per-part masks
+
+Support pools are built offline by the slice pipeline (brats-slice-pipeline.ipynb and brats-slice-pipeline-multimodal.ipynb) and loaded at inference time.
+
+Whole-tumour pool
+
+  - Mask key: binary whole-tumour mask (masks in slice archives, typically from FLAIR-based slicing).
+
+  - Image source: slices in slices_flair (or configured whole-tumour modality).
+
+  - Used by: universeg-predict-cosine-support-medsiglip-pool-cluster.ipynb; first phase of WT-proxy notebook; optional whole-tumour branch in submission.
+
+Per-part pools
+
+  - Mask keys: masks_1 (necrosis / NETC), masks_2 (oedema / SNFH), masks_4 (enhancing tumour / ET).
+
+  - Image source: directory slices_{modality} where modality = part_modality[part] (e.g. t1ce for parts 1 and 4, flair for part 2).
+
+  - One flat pool per part: all slices from all support_case_ids that pass loading filters (minimum non-zero content, etc., as in Chapter 3).
+
+Pool metadata
+
+Each pool entry j stores at minimum:
+
+  - support_images[j]: float32 slice, shape (H, W) or (H, W, C) for stacks.
+
+  - support_masks[j]: binary or part-specific mask aligned with the image.
+
+  - Indices linking back to patient and z position for volume assembly.
+
+Optional pre-filtering (region-aware)
+
+Before embedding, per-part pools may exclude support slices where the target part occupies less than min_visible_ratio of the slice (configured per part in region-aware and submission configs, e.g. min_visible_ratio_necrosis, min_visible_ratio_edema, min_visible_ratio_et). This reduces retrieval from slices that never show the structure of interest.
+
+Implementation reference: config-parts-embed-diverse-multimodal.yaml (flat pools per part); config-parts-embed-diverse-region-aware.yaml (visibility filters); config-brats-submission.yaml (whole + parts with min_visible_ratio_*).
+
+
+4.3.2 Query processing and support–query interaction
+
+For each query case c_q and slice index i:
+
+  Step A — Load query slice I_q,i and metadata (z_indices[i], original_shape).
+
+  Step B — Compute query embedding e_q = Embed(I_q,i) (possibly masked; see Section 4.6).
+
+  Step C — Compute cosine similarities s_j = cosine(e_q, e_j) for all support embeddings e_j (precomputed for the pool).
+
+  Step D — Apply eligibility filters: discard supports with cosine distance above max_cosine_distance; require at least min_support_slices candidates.
+
+  Step E — Run diversity selection (embed-diverse or pool-cluster; Section 4.5) to obtain index set J with |J| = K.
+
+  Step F — Build support tensors: supp_imgs = [I_j for j in J], supp_masks = [M_j for j in J].
+
+  Step G — Optional: append n_previous pairs from earlier query slices on the same patient (Section 4.3.3).
+
+  Step H — UniVerSeg forward: pred_i = f_UniVerSeg(I_q,i, supp_imgs, supp_masks); threshold probability at 0.5 (or part_threshold / whole_threshold in submission).
+
+  Step I — Store pred_i; continue until all slices processed.
+
+  Step J — Reconstruct 3D volume: map each pred_i to z_indices[i], resize from 128×128 to original in-plane size, stack into pred_vol.
+
+Pseudocode (single part or whole tumour):
+
+  pool <- LoadSupportPool(task, modality, support_case_ids)
+  embeddings <- PrecomputeEmbeddings(pool, Embed)
+  For each query case c_q
+    slices <- LoadQuerySlices(c_q, modality)
+    predictions <- []
+    For i in 0 .. num_slices-1
+      J <- SelectSupports(pool, embeddings, slices[i], theta)
+      pred <- UniVerSeg(slices[i], pool.images[J], pool.masks[J])
+      predictions.append(pred)
+    volume <- ReconstructVolume(predictions, z_indices, original_shape)
+    Save(volume)
+
+Support–query interaction inside UniVerSeg is treated as a black box at the architectural level: the project uses the official inference API with fixed weights. The architectural contribution lies in Steps B–G.
+
+
+4.3.3 Optional previous-slice prediction as additional support
+
+Configuration parameter n_previous (default 0 in most project configs) enables short-range temporal context along the slice axis. When n_previous >= 1 and slice index i >= 1:
+
+  - An extra support pair is appended: (I_q,i-1, M_hat_q,i-1), i.e. the previous query image and its predicted mask from the same patient.
+
+When n_previous >= 2 and i >= 2, a second such pair from i-2 may be added.
+
+Rationale: adjacent slices often share similar anatomy and tumour extent; the previous prediction can stabilise segmentation on thin or ambiguous slices.
+
+Caveat: this introduces a sequential dependency (slice i must wait for i-1) and uses model predictions as pseudo-labels, which can propagate errors. It is disabled in the main reported multimodal and submission configurations (n_previous: 0) but remains available for ablation (see legacy embed-diverse notebook).
+
+
+4.4 Embedding-Based Support Selection
+
+Support selection is decoupled from UniVerSeg. Embeddings are computed once per support pool and cached; per query slice only cosine similarity and selection logic run.
+
+
+4.4.1 ResNet-18 embeddings for similarity retrieval
+
+Backend: embedding_backend: resnet18_imagenet (configs for per-part embed-diverse pipelines).
+
+Procedure:
+
+  (1) Take each support or query slice as a grayscale image.
+
+  (2) Resize to embed_image_size (224×224 for ResNet).
+
+  (3) Replicate to three channels if required by ImageNet-pretrained ResNet-18.
+
+  (4) Apply ImageNet normalisation.
+
+  (5) Forward through ResNet-18 up to the global pooling layer; L2-normalise the feature vector.
+
+Similarity: cosine similarity between normalised vectors (equivalent to dot product). Lower cosine distance = higher similarity.
+
+Role in architecture
+
+  - Default embedder for per-part embed-diverse selection (universeg-predict-parts-embed-diverse-multimodal.ipynb).
+
+  - Used for per-part phase of WT-proxy notebook (support: image × part mask; query: image × predicted WT mask for embedding only).
+
+  - Used in comparison notebooks (universeg-compare-cosine-approaches.ipynb, universeg-compare-parts-approaches.ipynb).
+
+Design note: ResNet was pretrained on natural images; it is used here as a generic visual similarity metric, not as a medical foundation model. Its computational cost is lower than MedSigLIP and it does not require gated model access.
+
+
+4.4.2 MedSigLIP embeddings for medical image retrieval
+
+Backend: embedding_backend: medsiglip with medsiglip_model_id: google/medsiglip-448 (configs for whole-tumour and submission pipelines).
+
+Procedure:
+
+  (1) Resize slice to medsiglip_image_size (448×448).
+
+  (2) Encode with the MedSigLIP vision tower; L2-normalise to a 1152-dimensional vector (model specification).
+
+  (3) Batch encoding with embed_batch_size (e.g. 8); optional fp16 on GPU (medsiglip_fp16: true) to reduce memory.
+
+Authentication: MedSigLIP is a gated Hugging Face model. The implementation accepts credentials via environment variable HF_TOKEN, huggingface-cli login, or hf_token in config (thesis: prefer environment variables, do not publish tokens).
+
+Role in architecture
+
+  - Whole-tumour pool-cluster selection (universeg-predict-cosine-support-medsiglip-pool-cluster.ipynb).
+
+  - Per-part MedSigLIP pool-cluster variant (universeg-predict-parts-medsiglip-pool-cluster.ipynb).
+
+  - BraTS submission pipeline (universeg-brats-submission.ipynb): shared MedSigLIP embedder for whole tumour and all parts.
+
+  - WT phase of WT-proxy notebook (FLAIR whole tumour with pool-cluster before ResNet per-part phase).
+
+Design note: MedSigLIP is chosen when medical-domain representations are desired for global whole-tumour retrieval; per-part pipelines often still use ResNet for efficiency and mask-aware variants.
+
+
+4.5 Diversity and Robustness Modules
+
+Selecting the top-K most similar supports without diversity often yields redundant slices (same patient, neighbouring z, similar appearance). Two complementary strategies are implemented.
+
+
+4.5.1 Embed-diverse selection (candidate ranking + k-means)
+
+Used for: per-part ResNet pipelines; whole-tumour ResNet embed-diverse (config-cosine-support-embed-diverse.yaml).
+
+Algorithm select_support_embed_diverse (conceptual):
+
+  Input: query embedding e_q, pool embeddings {e_j}, pool masks {M_j}, hyperparameters M = diversity_candidate_count, K = n_closest, k-means parameters.
+
+  (1) Compute similarities sim_j = cosine(e_q, e_j) for all j.
+
+  (2) Filter by max_cosine_distance: keep eligible indices where distance <= threshold.
+
+  (3) Sort eligible by descending similarity; take top M candidates (candidate set C).
+
+  (4) Balance candidates (pick_balanced_from_candidates): ensure a target fraction min_tumor_ratio of candidates contain the task mask with at least min_tumor_pixels foreground pixels. For per-part tasks, “tumor” means the current part mask, not whole tumour. If enforce_part_ratio_on_final_support is true, a similar balance is reapplied after clustering on the final K supports.
+
+  (5) Cluster: run k-means on embeddings of candidates in C, with n_clusters = min(M, number of candidates), fixed random_state and n_init from config.
+
+  (6) Per cluster: select the candidate with highest similarity to the query (cluster representative).
+
+  (7) From representatives, take up to K supports; if fewer than K, fill from remaining high-similarity candidates while respecting balance rules.
+
+  (8) Return selected indices J and assembled support images/masks.
+
+Intuition: k-means spreads supports across embedding space regions among the M best matches, reducing redundancy while staying query-relevant.
+
+Typical values (config-parts-embed-diverse-multimodal.yaml): M = 100, K = 30, min_tumor_ratio = 0.8, min_tumor_pixels = 80, max_cosine_distance = 0.02.
+
+
+4.5.2 Pool-cluster selection for global support coverage
+
+Used for: whole-tumour MedSigLIP (config-cosine-support-medsiglip-pool-cluster.yaml); submission whole-tumour branch; WT-proxy phase 1.
+
+Difference from embed-diverse: clustering is performed once on the entire support pool embeddings (n_clusters = diversity_candidate_count, e.g. 100), not only on per-query top-M candidates. Cluster centroids/representatives are fixed for all queries.
+
+Algorithm select_support_pool_cluster (conceptual):
+
+  Offline (once per pool):
+
+    (1) Embed all support slices.
+
+    (2) k-means on full pool → cluster label per support index.
+
+  Per query slice:
+
+    (3) Compute sim_j to all supports.
+
+    (4) For each cluster c, find support index j_c in cluster c with maximum sim_j (best match per cluster to this query).
+
+    (5) Collect {j_c} across clusters → initial set (size up to number of clusters).
+
+    (6) Apply max_cosine_distance filter and pick_balanced_from_candidates with min_tumor_ratio / min_tumor_pixels for whole tumour.
+
+    (7) Trim or pad to K = n_closest.
+
+Intuition: every query receives supports drawn from globally diverse regions of the pool, while still picking query-specific best representatives per region. This favours coverage of heterogeneous tumour appearance across patients.
+
+Comparison (thesis table suggestion):
+
+  Strategy       | Clustering scope      | Typical embedder | Typical task
+  ---------------|----------------------|------------------|------------------
+  Embed-diverse  | Top-M per query       | ResNet-18        | Per-part, some WT
+  Pool-cluster   | Entire pool once      | MedSigLIP        | Whole tumour, submission WT
+
+
+4.6 Region-Aware and Mask-Aware Design
+
+
+4.6.1 Visibility-aware filtering for tumour parts
+
+Tumour sub-regions are sparse in the slice dimension: many slices contain no enhancing tumour, necrosis, or oedema. If the support pool includes mostly empty part masks, similarity retrieval may return structurally similar brain slices without the target region, harming few-shot behaviour.
+
+Visibility-aware filtering (config-parts-embed-diverse-region-aware.yaml and submission config) applies before or during pool construction:
+
+  - For each support slice, compute visible_ratio = (number of foreground part pixels) / (H × W).
+
+  - Drop or exclude slices with visible_ratio < min_visible_ratio_{part} (e.g. 0.01 for necrosis and ET, 0.05 for oedema in submission config).
+
+This is separate from min_tumor_ratio in embed-diverse, which operates on the selected K supports at query time: min_tumor_ratio enforces that at least ~80% of the final K supports contain the part (with at least min_tumor_pixels), while min_visible_ratio shapes the pool itself.
+
+Together they form a two-level region-aware design: pool-level visibility filter + selection-level balance constraint.
+
+
+4.6.2 Mask-aware support embeddings and WT-proxy query embeddings
+
+Standard embedding uses the raw MRI slice. Two extensions focus similarity on tumour appearance:
+
+Mask-aware support embeddings (WT-proxy / per-part ResNet notebook)
+
+  - Support embedding input: I_j * binarize(M_j^{part}), element-wise multiply image by the part mask before ResNet encoding.
+
+  - Effect: similarity emphasises patches where the part is visible in supports.
+
+WT-proxy query embeddings
+
+  - Phase 1: predict whole tumour on FLAIR with MedSigLIP pool-cluster (wt_modality: flair, wt_binary_threshold: 0.5).
+
+  - Phase 2: for per-part ResNet selection, query embedding uses I_q * binarize(M_hat^{WT}), not the part mask (which is unknown at test time).
+
+  - UniVerSeg input at predict time remains the full-intensity query slice (and full support images); only the retrieval module uses masked embeddings.
+
+Rationale: query–support matching should focus on tumour-bearing regions; WT proxy approximates where tumour tissue is likely without using ground-truth part labels on the query.
+
+Configuration: config-parts-embed-diverse-multimodal-wt-proxy-resnet.yaml; notebook universeg-predict-parts-embed-diverse-multimodal-wt-proxy-mask-resnet.ipynb.
+
+
+4.6.3 Stacked T1 + T2 + T1ce input for necrosis where implemented
+
+Necrosis (part 1) may be poorly visible on a single sequence. The necrosis stack variant (config-parts-embed-diverse-multimodal-necrosis-t1t2-stack.yaml) uses:
+
+  - necrosis_stack_modalities: [t1, t2, t1ce]
+
+  - Special part_modality key __stack_t1_t2__ for part 1.
+
+Construction:
+
+  (1) For each support/query case, load slice archives for t1, t2, t1ce.
+
+  (2) Align slices by intersection of z_indices across modalities (if counts differ, only common z indices are kept; a warning is logged).
+
+  (3) Stack aligned slices: X.shape = (3, H, W) for embedding and storage.
+
+ResNet embedding on 3-channel stacks: use the three MRI channels directly.
+
+UniVerSeg at predict time: function to_model_input_slice reduces the stack to a single channel acceptable to the frozen checkpoint (implementation: channel reduction / selection so f_UniVerSeg still receives (H, W) query and supports).
+
+Embed-diverse selection may also evaluate modality combinations (e.g. ablation over pairs of sequences) in the necrosis notebook’s combo evaluation cells.
+
+Parts 2 and 4 in the same config remain single-modality (flair and t1ce respectively), illustrating heterogeneous architecture per part within one experiment.
+
+
+4.7 Multimodal and Challenge-Oriented Output Integration
+
+
+4.7.1 Per-part modality routing strategy
+
+The architecture routes each tumour part to a preferred MRI sequence via part_modality in YAML:
+
+  Part  Internal label  BraTS region (conceptual)  Default modality
+  ----  --------------  -------------------------  ----------------
+  1     masks_1         NETC / necrosis            t1ce (or stack for necrosis experiment)
+  2     masks_2         SNFH / oedema              flair
+  4     masks_4         ET / enhancing             t1ce
+
+For each part p, the pipeline loads query and support slices from slices_{part_modality[p]} under slices_base. Whole tumour typically uses FLAIR (wt_modality: flair in WT-proxy and submission).
+
+This routing is a deliberate architectural choice: one frozen UniVerSeg checkpoint, multiple modality-specific input streams and pools. It avoids training separate networks per sequence while acknowledging contrast differences.
+
+Multimodal slice pipeline prerequisite: brats-slice-pipeline-multimodal.ipynb must be run so that each modality directory exists for each case.
+
+
+4.7.2 Combining whole-tumour and per-part predictions
+
+Multi-part experiments produce three binary volumes (parts 1, 2, 4). Submission and some evaluation notebooks merge them into one label map.
+
+Per-part binarisation
+
+  - Apply threshold part_threshold (default 0.5) to UniVerSeg sigmoid outputs per part.
+
+Whole-tumour constraint (optional)
+
+  - If intersect_with_whole_tumor: true, multiply each part binary mask by predicted whole-tumour mask (whole_threshold) to suppress predictions outside FLAIR-defined tumour bulk.
+
+Overlap resolution (label priority)
+
+  - When multiple parts claim the same voxel, assign label by part_priority (submission default: ["2", "1", "4"] — write order background → SNFH (2) → NETC (1) → ET (4), so ET wins on overlap where implemented last).
+
+Combined internal volume
+
+  - Stored as integer labels 1, 2, 4 in .npz (save_combined_label_volume: true in part configs).
+
+Two-phase WT-proxy architecture
+
+  - Explicit sequential design: whole tumour first, then per-part segmentations with WT-guided embeddings (Section 4.6.2).
+
+Submission architecture (universeg-brats-submission.ipynb)
+
+  - On-the-fly slicing of test NIfTI (no pre-existing labels).
+
+  - MedSigLIP pool-cluster for whole tumour on FLAIR.
+
+  - MedSigLIP pool-cluster per part with visibility-filtered pools.
+
+  - Merge + remap + write NIfTI (Section 4.7.3).
+
+
+4.7.3 Challenge label remapping and NIfTI export path
+
+Internal vs challenge labels
+
+During development, enhancing tumour is represented internally as label 4 (masks_4, consistent with legacy BraTS multi-class maps). The BraTS Adult Glioma challenge submission format remaps:
+
+  Internal  ->  Submission
+  --------     -----------
+  1 (NETC)  ->  1
+  2 (SNFH)  ->  2
+  4 (ET)    ->  3   (ET is label 3 in the new scheme)
+  RC        ->  4   (resection cavity; not predicted, left as 0)
+
+Configured via output_label_remap in config-brats-submission.yaml:
+
+  "1": 1,  "2": 2,  "4": 3
+
+NIfTI export path
+
+  (1) Read test case NIfTI for reference affine and shape (test_data_dir).
+
+  (2) Slice volumes in memory (slice_size 128, min_nonzero_ratio filter).
+
+  (3) Run whole-tumour and per-part inference loops; store pred_128 and upsampled pred_vol.
+
+  (4) Build combined label volume in internal encoding; apply remap for submission.
+
+  (5) Write ./output/brats_submission/<case_id>.nii.gz (submission_dir) with original affine.
+
+  (6) Optionally save intermediate .npz and comparison PNGs (save_intermediate_npz, save_comparison_image).
+
+Evaluation path (non-submission notebooks)
+
+  - Uses pre-sliced training/validation cases under ./data with ground-truth masks for Dice computation.
+
+  - Outputs to configurable output_dir per experiment (e.g. output_parts_embed_diverse_multimodal).
+
+  - evaluate-wt-submission-vs-nnunet-gt.ipynb compares whole-tumour predictions to nnU-Net-derived proxy ground truth where explicitly framed as analysis, not official BraTS scoring.
+
+[Figure 4.2 suggested: submission data flow from test_data_dir to .nii.gz with affine preservation.]
+
+
+4.8 Conclusion
+
+This chapter presented the proposed architecture as a modular inference framework around frozen UniVerSeg. Slice-based formulation, fixed checkpoint, and support–mask conditioning were specified (Section 4.2). The core pipeline builds separate whole-tumour and per-part support pools, selects K supports per query slice, and reconstructs volumes (Section 4.3). Embedding modules use ResNet-18 or MedSigLIP for similarity (Section 4.4). Diversity is enforced either by embed-diverse k-means on top-M candidates or by global pool-clustering (Section 4.5). Region-aware pool filtering, mask-aware and WT-proxy embeddings, and necrosis multi-sequence stacking extend robustness (Section 4.6). Multimodal routing, label fusion, challenge remapping, and NIfTI export complete the challenge-oriented path (Section 4.7).
+
+The architecture separates concerns: UniVerSeg performs few-shot segmentation; surrounding modules perform retrieval, diversity, and deployment formatting. Chapter 5 evaluates how these design choices affect Dice scores, qualitative examples, and submission readiness.
+
+
+APPENDIX: Mapping architecture sections to repository artifacts
+
+  Section              | Primary notebook(s)                          | Primary config(s)
+  ---------------------|----------------------------------------------|----------------------------------
+  4.3 Core pipeline    | universeg-predict-parts-embed-diverse-multimodal.ipynb | config-parts-embed-diverse-multimodal.yaml
+  4.4.1 ResNet         | same + compare notebooks                     | embedding_backend: resnet18_imagenet
+  4.4.2 MedSigLIP      | universeg-predict-cosine-support-medsiglip-pool-cluster.ipynb | config-cosine-support-medsiglip-pool-cluster.yaml
+  4.5.1 Embed-diverse  | universeg-predict-cosine-support-embed-diverse.ipynb | config-cosine-support-embed-diverse.yaml
+  4.5.2 Pool-cluster   | universeg-predict-cosine-support-medsiglip-pool-cluster.ipynb | config-cosine-support-medsiglip-pool-cluster.yaml
+  4.6.2 WT-proxy       | universeg-predict-parts-embed-diverse-multimodal-wt-proxy-mask-resnet.ipynb | config-parts-embed-diverse-multimodal-wt-proxy-resnet.yaml
+  4.6.3 Necrosis stack | universeg-predict-parts-embed-diverse-multimodal-necrosis-t1t2-stack.ipynb | config-parts-embed-diverse-multimodal-necrosis-t1t2-stack.yaml
+  4.7 Submission       | universeg-brats-submission.ipynb             | config-brats-submission.yaml
+  Slice prerequisite   | brats-slice-pipeline-multimodal.ipynb        | (Chapter 3)
+
+
+LIST OF KEY HYPERPARAMETERS (architecture)
+
+  n_closest                  Final number of supports K (e.g. 30)
+  diversity_candidate_count  Top-M candidates or pool cluster count (e.g. 100)
+  max_cosine_distance        Similarity gate (e.g. 0.02)
+  min_tumor_ratio            Fraction of supports with task mask present (e.g. 0.8)
+  min_tumor_pixels           Minimum foreground pixels to count mask as present (e.g. 80)
+  n_previous                 Prior-slice supports (0 in main runs)
+  part_threshold / whole_threshold  Binarisation (0.5)
+  intersect_with_whole_tumor Boolean noise filter using WT mask
+  part_priority              Overlap resolution order
