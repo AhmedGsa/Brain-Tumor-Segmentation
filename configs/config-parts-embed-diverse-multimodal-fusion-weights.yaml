@@ -1,0 +1,92 @@
+# Per-part segmentation on all MRI sequences, then weighted fusion of probability maps.
+# Run brats-slice-pipeline-multimodal.ipynb first.
+# Notebook: notebooks/universeg-predict-parts-embed-diverse-multimodal-fusion-weights.ipynb
+
+slices_base: "./data"
+checkpoint: "checkpoints/universeg_v1_nf64_ss64_STA.pt"
+output_dir: "./output_parts_embed_diverse_multimodal_fusion_weights"
+
+fusion_modalities:
+  - t1
+  - t2
+  - flair
+  - t1ce
+
+# Grid step for weight search (weights are non-negative and sum to 1).
+# step=0.1 -> 286 combinations; step=0.2 -> 35; step=0.25 -> 35.
+fusion_weight_step: 0.1
+
+# Also evaluate uniform blend (0.25 each) even if not on the grid.
+include_uniform_weights: true
+
+tumor_parts: ["1", "2", "4"]
+
+support_case_ids:
+  - BraTS2021_00002
+  - BraTS2021_00005
+  - BraTS2021_00008
+  - BraTS2021_00021
+  - BraTS2021_00028
+  - BraTS2021_00030
+  - BraTS2021_00031
+  - BraTS2021_00032
+  - BraTS2021_00033
+  - BraTS2021_00035
+  - BraTS2021_00036
+  - BraTS2021_00043
+  - BraTS2021_00045
+  - BraTS2021_00046
+  - BraTS2021_00048
+  - BraTS2021_00049
+  - BraTS2021_00051
+  - BraTS2021_00052
+  - BraTS2021_00053
+  - BraTS2021_00054
+  - BraTS2021_00056
+  - BraTS2021_00058
+  - BraTS2021_00059
+  - BraTS2021_00060
+
+query_patient_ids:
+  - BraTS2021_00000
+  - BraTS2021_00003
+  - BraTS2021_00006
+  - BraTS2021_00009
+  - BraTS2021_00011
+  - BraTS2021_00012
+  - BraTS2021_00014
+  - BraTS2021_00016
+  - BraTS2021_00017
+  - BraTS2021_00018
+  - BraTS2021_00019
+  - BraTS2021_00020
+  - BraTS2021_00021
+  - BraTS2021_00022
+  - BraTS2021_00024
+  - BraTS2021_00025
+  - BraTS2021_00495
+  - BraTS2021_00621
+
+n_closest: 30
+n_previous: 0
+
+diversity_candidate_count: 100
+kmeans_random_state: 42
+kmeans_n_init: 10
+
+min_support_slices: 10
+max_cosine_distance: 0.02
+
+min_tumor_ratio: 0.8
+min_tumor_pixels: 80
+
+enforce_part_ratio_on_final_support: true
+
+embedding_backend: resnet18_imagenet
+embedding_weights_path: null
+embed_batch_size: 32
+embed_image_size: 224
+
+fusion_threshold: 0.5
+save_predictions: true
+save_weight_search_csv: true
