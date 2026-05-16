@@ -1,0 +1,47 @@
+# Post-process fused per-part probability maps: each pixel belongs to at most one part
+# (winner-take-all by max probability across necrosis / edema / ET).
+# Prerequisite: run universeg-predict-parts-embed-diverse-multimodal-fusion-weights.ipynb
+# and save predictions (save_predictions: true).
+
+fusion_output_dir: "./output_parts_embed_diverse_multimodal_fusion_weights"
+# Leave null to auto-pick the newest folder under fusion_output_dir/history/
+fusion_predictions_run: null
+
+slices_base: "./data"
+# Modality used only to load ground-truth masks_{part} for Dice evaluation.
+gt_modality: "flair"
+
+tumor_parts: ["1", "2", "4"]
+# Stack order for argmax (index 0 = first part in list). Ties go to the earlier part.
+part_order: ["1", "2", "4"]
+
+query_patient_ids:
+  - BraTS2021_00000
+  - BraTS2021_00003
+  - BraTS2021_00006
+  - BraTS2021_00009
+  - BraTS2021_00011
+  - BraTS2021_00012
+  - BraTS2021_00014
+  - BraTS2021_00016
+  - BraTS2021_00017
+  - BraTS2021_00018
+  - BraTS2021_00019
+  - BraTS2021_00020
+  - BraTS2021_00021
+  - BraTS2021_00022
+  - BraTS2021_00024
+  - BraTS2021_00025
+  - BraTS2021_00495
+  - BraTS2021_00621
+
+# If max(part_probs) < this, pixel stays background in all parts (optional filter).
+min_winner_prob: 0.0
+
+dice_threshold: 0.5
+output_dir: "./output_parts_exclusive_max_fusion"
+
+save_predictions: true
+save_combined_label_volume: true
+save_comparison_image: true
+viz_slice_indices: [0.25, 0.5, 0.75]
