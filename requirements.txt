@@ -16,3 +16,4 @@ transformers>=4.45
 huggingface_hub
 sentencepiece
 protobuf>=3.20
+pydensecrf

@@ -1,0 +1,54 @@
+# Dense CRF post-processing on fused per-part predictions.
+# Prerequisite: fusion-weights notebook with save_predictions: true.
+
+# Direct path to the fusion run folder (takes precedence if set).
+predictions_dir: "/mnt/disk4/pnr/PFE-Prediction-Medical-Glioblastoma/Brain-Tumor-Segmentation/output_parts_embed_diverse_multimodal_fusion_weights/history/2026-05-16_21-12-25"
+
+# Fallback if predictions_dir is null: fusion_output_dir/history/<fusion_predictions_run or latest>
+fusion_output_dir: "./output_parts_embed_diverse_multimodal_fusion_weights"
+fusion_predictions_run: null
+
+# Slice archives for GT masks (Dice) and MRI (CRF bilateral term) — set to your data root on the server.
+slices_base: "./data"
+gt_modality: "flair"
+
+part_image_modality:
+  "1": "t1ce"
+  "2": "flair"
+  "4": "t1ce"
+
+tumor_parts: ["1", "2", "4"]
+
+query_patient_ids:
+  - BraTS2021_00000
+  - BraTS2021_00003
+  - BraTS2021_00006
+  - BraTS2021_00009
+  - BraTS2021_00011
+  - BraTS2021_00012
+  - BraTS2021_00014
+  - BraTS2021_00016
+  - BraTS2021_00017
+  - BraTS2021_00018
+  - BraTS2021_00019
+  - BraTS2021_00020
+  - BraTS2021_00021
+  - BraTS2021_00022
+  - BraTS2021_00024
+  - BraTS2021_00025
+  - BraTS2021_00495
+  - BraTS2021_00621
+
+crf_n_iter: 5
+crf_gaussian_sxy: 3
+crf_gaussian_compat: 3
+crf_bilateral_sxy: 60
+crf_bilateral_srgb: 5
+crf_bilateral_compat: 10
+
+dice_threshold: 0.5
+output_dir: "./output_parts_crf_fusion"
+
+save_predictions: true
+save_comparison_image: true
+viz_slice_indices: [0.25, 0.5, 0.75]
