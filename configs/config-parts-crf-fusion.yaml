@@ -39,7 +39,12 @@ query_patient_ids:
   - BraTS2021_00495
   - BraTS2021_00621
 
+# auto = pydensecrf if installed, else OpenCV bilateral (no compile needed)
+# Use bilateral on servers where pip install pydensecrf fails (GCC / Eigen errors).
+crf_backend: bilateral
+
 crf_n_iter: 5
+crf_unary_mix: 0.35
 crf_gaussian_sxy: 3
 crf_gaussian_compat: 3
 crf_bilateral_sxy: 60

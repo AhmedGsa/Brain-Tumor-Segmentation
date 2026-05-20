@@ -32,9 +32,9 @@ Refines probability maps from
 `universeg-predict-parts-embed-diverse-multimodal-fusion-weights.ipynb` using a
 **2D dense CRF** per slice (Gaussian smoothness + bilateral term on MRI).
 
-Requires: `pip install pydensecrf`
+Backend: pydensecrf (optional) or bilateral (OpenCV, default if compile fails).
 
-Edit `configs/config-parts-crf-fusion.yaml`, then run all cells."""
+Edit `configs/config-parts-crf-fusion.yaml` (`crf_backend: bilateral`), then run all cells."""
     ),
     code(
         """# 1. Configuration
@@ -64,13 +64,20 @@ gt_modality = str(config.get("gt_modality", "flair"))
 gt_slices_dir = slices_base / f"slices_{gt_modality}"
 dice_threshold = float(config.get("dice_threshold", 0.5))
 
+from universeg.crf_utils import resolve_crf_backend
+
+crf_backend_req = str(config.get("crf_backend", "auto"))
+crf_backend = resolve_crf_backend(crf_backend_req)
+
 crf_params = {
+    "backend": crf_backend,
     "n_iter": int(config.get("crf_n_iter", 5)),
     "gaussian_sxy": int(config.get("crf_gaussian_sxy", 3)),
     "gaussian_compat": int(config.get("crf_gaussian_compat", 3)),
     "bilateral_sxy": int(config.get("crf_bilateral_sxy", 60)),
     "bilateral_srgb": int(config.get("crf_bilateral_srgb", 5)),
     "bilateral_compat": int(config.get("crf_bilateral_compat", 10)),
+    "unary_mix": float(config.get("crf_unary_mix", 0.35)),
 }
 
 part_names = {"1": "necrosis", "2": "edema", "4": "enhancing"}
@@ -107,13 +114,11 @@ import numpy as np
 import matplotlib.pyplot as plt
 from datetime import datetime
 
-from universeg.crf_utils import crf_refine_volume_slices
+from universeg.crf_utils import crf_refine_volume_slices, pydensecrf_available
 
-try:
-    import pydensecrf  # noqa: F401
-    print("pydensecrf OK")
-except ImportError:
-    raise ImportError("Install pydensecrf: pip install pydensecrf")
+print(f"Using refinement backend: {crf_backend}")
+if crf_backend == "bilateral":
+    print("  (OpenCV joint bilateral — no pydensecrf required)")
 
 
 def load_fused_part(qid, part):

@@ -1,39 +1,62 @@
-"""Dense CRF post-processing for 2D slice probability maps."""
+"""Post-processing refinement for 2D slice probability maps (dense CRF or fallback)."""
 
 from __future__ import annotations
 
+import warnings
+
 import numpy as np
 
+_PYDENSECRF_AVAILABLE: bool | None = None
 
-def _import_densecrf():
-    try:
-        import pydensecrf.densecrf as dcrf
-    except ImportError as e:
-        raise ImportError(
-            "pydensecrf is required for CRF post-processing. Install with:\n"
-            "  pip install pydensecrf"
-        ) from e
-    return dcrf
+
+def pydensecrf_available() -> bool:
+    """Return True if pydensecrf can be imported (may fail to compile on some systems)."""
+    global _PYDENSECRF_AVAILABLE
+    if _PYDENSECRF_AVAILABLE is None:
+        try:
+            import pydensecrf.densecrf  # noqa: F401
+            _PYDENSECRF_AVAILABLE = True
+        except ImportError:
+            _PYDENSECRF_AVAILABLE = False
+    return _PYDENSECRF_AVAILABLE
+
+
+def resolve_crf_backend(requested: str = "auto") -> str:
+    """
+    Choose backend: 'pydensecrf', 'bilateral', or 'auto' (try pydensecrf, else bilateral).
+    """
+    req = (requested or "auto").strip().lower()
+    if req == "auto":
+        return "pydensecrf" if pydensecrf_available() else "bilateral"
+    if req == "pydensecrf":
+        if not pydensecrf_available():
+            raise ImportError(
+                "crf_backend=pydensecrf but pydensecrf is not installed. "
+                "Use crf_backend: bilateral in config, or install via conda:\n"
+                "  conda install -c conda-forge pydensecrf"
+            )
+        return "pydensecrf"
+    if req == "bilateral":
+        return "bilateral"
+    raise ValueError(f"Unknown crf_backend: {requested!r}. Use auto, pydensecrf, or bilateral.")
 
 
 def gray_slice_to_rgb(image: np.ndarray) -> np.ndarray:
-    """H×W grayscale [0,1] -> H×W×3 uint8 for bilateral term."""
+    """H×W grayscale [0,1] -> H×W×3 uint8 for pydensecrf bilateral term."""
     img = np.asarray(image, dtype=np.float32)
     if img.ndim == 3:
-        if img.shape[0] in (1, 3) and img.shape[0] < img.shape[-1]:
+        if img.shape[-1] >= 3:
+            return (np.clip(img[..., :3], 0.0, 1.0) * 255.0).astype(np.uint8)
+        if img.shape[0] in (1, 3):
             img = np.transpose(img, (1, 2, 0))
-        if img.shape[-1] == 1:
-            img = img[..., 0]
-        elif img.shape[-1] >= 3:
-            rgb = img[..., :3]
-            rgb = (np.clip(rgb, 0.0, 1.0) * 255.0).astype(np.uint8)
-            return rgb
+            if img.shape[-1] >= 3:
+                return (np.clip(img[..., :3], 0.0, 1.0) * 255.0).astype(np.uint8)
     img = np.clip(img, 0.0, 1.0)
     u8 = (img * 255.0).astype(np.uint8)
     return np.stack([u8, u8, u8], axis=-1)
 
 
-def crf_refine_binary_slice(
+def crf_refine_binary_slice_pydensecrf(
     prob_fg: np.ndarray,
     image_gray: np.ndarray,
     *,
@@ -44,31 +67,16 @@ def crf_refine_binary_slice(
     bilateral_srgb: int = 5,
     bilateral_compat: int = 10,
 ) -> np.ndarray:
-    """
-    Refine a single-slice foreground probability map with a 2-class dense CRF.
-
-    Parameters
-    ----------
-    prob_fg : (H, W) float in [0, 1]
-    image_gray : (H, W) float in [0, 1], used for bilateral pairwise term
-
-    Returns
-    -------
-    refined_fg : (H, W) float in [0, 1]
-    """
-    dcrf = _import_densecrf()
+    import pydensecrf.densecrf as dcrf
 
     prob_fg = np.asarray(prob_fg, dtype=np.float32)
     h, w = prob_fg.shape
     prob_bg = 1.0 - prob_fg
-    probs = np.stack([prob_bg, prob_fg], axis=0)
-    probs = np.clip(probs, 1e-5, 1.0)
-    unary = -np.log(probs)
-    unary = unary.reshape(2, -1)
+    probs = np.clip(np.stack([prob_bg, prob_fg], axis=0), 1e-5, 1.0)
+    unary = -np.log(probs).reshape(2, -1)
 
     d = dcrf.DenseCRF2D(w, h, 2)
     d.setUnaryEnergy(unary.astype(np.float32))
-
     d.addPairwiseGaussian(sxy=gaussian_sxy, compat=gaussian_compat)
     rgb = gray_slice_to_rgb(image_gray)
     d.addPairwiseBilateral(
@@ -77,10 +85,61 @@ def crf_refine_binary_slice(
         rgbim=rgb,
         compat=bilateral_compat,
     )
-
     q = np.array(d.inference(int(n_iter)), dtype=np.float32)
-    refined_fg = q[1].reshape(h, w)
-    return np.clip(refined_fg, 0.0, 1.0)
+    return np.clip(q[1].reshape(h, w), 0.0, 1.0)
+
+
+def crf_refine_binary_slice_bilateral(
+    prob_fg: np.ndarray,
+    image_gray: np.ndarray,
+    *,
+    n_iter: int = 5,
+    gaussian_sxy: int = 3,
+    bilateral_sxy: int = 60,
+    bilateral_srgb: int = 5,
+    unary_mix: float = 0.35,
+    **_kwargs,
+) -> np.ndarray:
+    """
+    Edge-aware refinement without pydensecrf (OpenCV only).
+
+    Joint bilateral filtering on [MRI guide, probability] plus Gaussian smoothing,
+    blended with the original unary map each iteration. Approximates dense CRF behaviour
+    when pydensecrf cannot be compiled.
+    """
+    import cv2
+
+    p0 = np.asarray(prob_fg, dtype=np.float32).clip(0.0, 1.0)
+    g = (np.asarray(image_gray, dtype=np.float32).clip(0.0, 1.0) * 255.0).astype(np.uint8)
+    d = max(3, int(bilateral_sxy // 4) | 1)
+    sc = max(5.0, float(bilateral_srgb) * 15.0)
+    ss = max(5.0, float(bilateral_sxy) * 0.5)
+    gs = max(3, int(gaussian_sxy) | 1)
+    mix = float(np.clip(unary_mix, 0.0, 1.0))
+
+    p = p0.copy()
+    for _ in range(int(n_iter)):
+        stack = np.dstack([g, (p * 255.0).astype(np.uint8)])
+        bf = cv2.bilateralFilter(stack, d, sc, ss)
+        p_bf = bf[..., 1].astype(np.float32) / 255.0
+        p_g = cv2.GaussianBlur(p, (gs, gs), 0)
+        p = (1.0 - mix) * (0.5 * p_bf + 0.5 * p_g) + mix * p0
+        p = np.clip(p, 0.0, 1.0)
+    return p
+
+
+def crf_refine_binary_slice(
+    prob_fg: np.ndarray,
+    image_gray: np.ndarray,
+    *,
+    backend: str = "auto",
+    **params,
+) -> np.ndarray:
+    """Refine one slice; backend resolved via resolve_crf_backend."""
+    b = resolve_crf_backend(backend)
+    if b == "pydensecrf":
+        return crf_refine_binary_slice_pydensecrf(prob_fg, image_gray, **params)
+    return crf_refine_binary_slice_bilateral(prob_fg, image_gray, **params)
 
 
 def crf_refine_volume_slices(
@@ -88,14 +147,24 @@ def crf_refine_volume_slices(
     images: list,
     *,
     crf_params: dict | None = None,
+    backend: str = "auto",
 ) -> np.ndarray:
     """
-    Apply CRF per slice along the last axis of pred_128.
+    Apply per-slice refinement along the last axis of pred_128.
 
     pred_128 : (H, W, Z)
     images : list of Z grayscale slices aligned with pred_128
+    backend : auto | pydensecrf | bilateral
     """
-    crf_params = crf_params or {}
+    crf_params = dict(crf_params or {})
+    b = resolve_crf_backend(crf_params.pop("backend", backend))
+    if b == "bilateral" and backend == "auto" and not pydensecrf_available():
+        warnings.warn(
+            "pydensecrf not available; using OpenCV bilateral edge-aware refinement. "
+            "Set crf_backend: bilateral in config to silence this.",
+            stacklevel=2,
+        )
+
     pred = np.asarray(pred_128, dtype=np.float32)
     n = pred.shape[2]
     if len(images) != n:
@@ -106,6 +175,7 @@ def crf_refine_volume_slices(
         out[:, :, i] = crf_refine_binary_slice(
             pred[:, :, i],
             np.asarray(images[i], dtype=np.float32),
+            backend=b,
             **crf_params,
         )
     return out
