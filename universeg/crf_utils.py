@@ -119,11 +119,14 @@ def crf_refine_binary_slice_bilateral(
 
     p = p0.copy()
     for _ in range(int(n_iter)):
-        stack = np.dstack([g, (p * 255.0).astype(np.uint8)])
+        p_u8 = (p * 255.0).astype(np.uint8)
+        # OpenCV bilateralFilter requires CV_8UC1 or CV_8UC3 (not 2 channels).
+        stack = cv2.merge([g, p_u8, g])
         bf = cv2.bilateralFilter(stack, d, sc, ss)
-        p_bf = bf[..., 1].astype(np.float32) / 255.0
+        p_joint = bf[:, :, 1].astype(np.float32) / 255.0
+        p_spatial = cv2.bilateralFilter(p_u8, d, sc, ss).astype(np.float32) / 255.0
         p_g = cv2.GaussianBlur(p, (gs, gs), 0)
-        p = (1.0 - mix) * (0.5 * p_bf + 0.5 * p_g) + mix * p0
+        p = (1.0 - mix) * (0.4 * p_joint + 0.3 * p_spatial + 0.3 * p_g) + mix * p0
         p = np.clip(p, 0.0, 1.0)
     return p
 
@@ -157,8 +160,13 @@ def crf_refine_volume_slices(
     backend : auto | pydensecrf | bilateral
     """
     crf_params = dict(crf_params or {})
-    b = resolve_crf_backend(crf_params.pop("backend", backend))
-    if b == "bilateral" and backend == "auto" and not pydensecrf_available():
+    requested = str(crf_params.pop("backend", backend))
+    b = resolve_crf_backend(requested)
+    if (
+        b == "bilateral"
+        and requested.strip().lower() == "auto"
+        and not pydensecrf_available()
+    ):
         warnings.warn(
             "pydensecrf not available; using OpenCV bilateral edge-aware refinement. "
             "Set crf_backend: bilateral in config to silence this.",
@@ -170,12 +178,21 @@ def crf_refine_volume_slices(
     if len(images) != n:
         raise ValueError(f"Expected {n} images, got {len(images)}")
 
+    if b == "pydensecrf":
+        slice_keys = {
+            "n_iter", "gaussian_sxy", "gaussian_compat",
+            "bilateral_sxy", "bilateral_srgb", "bilateral_compat",
+        }
+    else:
+        slice_keys = {"n_iter", "gaussian_sxy", "bilateral_sxy", "bilateral_srgb", "unary_mix"}
+    kw = {k: v for k, v in crf_params.items() if k in slice_keys}
+
     out = np.zeros_like(pred)
     for i in range(n):
         out[:, :, i] = crf_refine_binary_slice(
             pred[:, :, i],
             np.asarray(images[i], dtype=np.float32),
             backend=b,
-            **crf_params,
+            **kw,
         )
     return out
