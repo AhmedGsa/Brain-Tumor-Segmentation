@@ -1,0 +1,526 @@
+"""Final evaluation pipeline: GLI slicing, WT MedSigLIP pool-cluster, per-part fused inference."""
+
+from __future__ import annotations
+
+import json
+import os
+from pathlib import Path
+from typing import Any
+
+import cv2
+import nibabel as nib
+import numpy as np
+import torch
+import torch.nn.functional as F
+from sklearn.cluster import KMeans
+from sklearn.preprocessing import StandardScaler
+
+from universeg.predict_utils import (
+    compute_dice,
+    get_all_support_slices,
+    get_all_support_slices_for_part,
+    load_case,
+    load_model,
+    predict_slice,
+)
+
+SLICE_SIZE = (128, 128)
+MODALITIES_DEFAULT = ["t1", "t2", "flair", "t1ce"]
+
+
+# ---------------------------------------------------------------------------
+# Folds
+# ---------------------------------------------------------------------------
+
+
+def load_umap_folds(path: Path) -> dict:
+    with open(path, encoding="utf-8") as f:
+        return json.load(f)
+
+
+def get_fold_split(folds_data: dict, support_fold: int, query_folds: list[int]) -> tuple[list[str], list[str]]:
+    """Support = patients listed in folds[support_fold]; query = all patients in query_folds."""
+    sf = int(support_fold)
+    qf = {int(x) for x in query_folds}
+    p2f = folds_data["patient_to_fold"]
+    support_key = f"fold_{sf}"
+    if support_key not in folds_data.get("folds", {}):
+        support_ids = [pid for pid, fd in p2f.items() if int(fd) == sf]
+    else:
+        support_ids = list(folds_data["folds"][support_key]["support_patients"])
+    query_ids = sorted(pid for pid, fd in p2f.items() if int(fd) in qf)
+    overlap = set(support_ids) & set(query_ids)
+    if overlap:
+        raise ValueError(f"Support/query overlap ({len(overlap)} patients): check fold IDs")
+    return support_ids, query_ids
+
+
+def discover_case_dirs(raw_data_dir: Path, patient_ids: list[str]) -> dict[str, Path]:
+    raw_data_dir = Path(raw_data_dir)
+    found = {}
+    missing = []
+    for pid in patient_ids:
+        p = raw_data_dir / pid
+        if p.is_dir():
+            found[pid] = p
+        else:
+            missing.append(pid)
+    if missing:
+        raise FileNotFoundError(
+            f"{len(missing)} case folders missing under {raw_data_dir}, e.g. {missing[:3]}"
+        )
+    return found
+
+
+# ---------------------------------------------------------------------------
+# Slicing (GLI NIfTI -> npz)
+# ---------------------------------------------------------------------------
+
+
+def _extract_slices(volume, mask, min_nonzero_ratio=0.10):
+    slices, labels, z_indices = [], [], []
+    for z in range(volume.shape[2]):
+        slab = volume[:, :, z]
+        if slab.max() <= 0:
+            continue
+        if (slab > 0).sum() / slab.size < min_nonzero_ratio:
+            continue
+        slices.append(slab.copy())
+        labels.append((mask[:, :, z] > 0).astype(np.float32))
+        z_indices.append(z)
+    return slices, labels, z_indices
+
+
+def _preprocess_image(slice_2d, size=SLICE_SIZE):
+    s = np.nan_to_num(np.asarray(slice_2d, dtype=np.float32))
+    s = (s - s.min()) / (np.ptp(s) + 1e-8)
+    return cv2.resize(s, size).astype(np.float32)
+
+
+def _preprocess_mask(mask_2d, size=SLICE_SIZE):
+    m = (np.asarray(mask_2d) > 0).astype(np.float32)
+    return cv2.resize(m, size, interpolation=cv2.INTER_NEAREST).astype(np.float32)
+
+
+def process_gli_case(case_dir: Path, modality: str, min_nonzero_ratio: float = 0.10):
+    case_id = case_dir.name
+    img_path = case_dir / f"{case_id}_{modality}.nii.gz"
+    if not img_path.is_file():
+        return None
+    seg_path = case_dir / f"{case_id}_seg.nii.gz"
+    volume = nib.load(img_path).get_fdata()
+    if seg_path.is_file():
+        seg = nib.load(seg_path).get_fdata()
+        binary = (seg > 0).astype(np.uint8)
+    else:
+        seg = np.zeros(volume.shape, dtype=np.float32)
+        binary = np.zeros(volume.shape, dtype=np.uint8)
+
+    slices_raw, labels_raw, z_indices = _extract_slices(volume, binary, min_nonzero_ratio)
+    if not slices_raw:
+        return None
+    images = np.stack([_preprocess_image(s) for s in slices_raw], axis=0)
+    masks = np.stack([_preprocess_mask(m) for m in labels_raw], axis=0)
+    n = len(z_indices)
+    masks_1 = np.zeros((n, 128, 128), dtype=np.float32)
+    masks_2 = np.zeros((n, 128, 128), dtype=np.float32)
+    masks_4 = np.zeros((n, 128, 128), dtype=np.float32)
+    for i, z in enumerate(z_indices):
+        masks_1[i] = _preprocess_mask(seg[:, :, z] == 1)
+        masks_2[i] = _preprocess_mask(seg[:, :, z] == 2)
+        masks_4[i] = _preprocess_mask(seg[:, :, z] == 4)
+    return {
+        "images": images,
+        "masks": masks,
+        "masks_1": masks_1,
+        "masks_2": masks_2,
+        "masks_4": masks_4,
+        "z_indices": np.array(z_indices, dtype=np.int32),
+        "original_shape": np.array(volume.shape, dtype=np.int32),
+    }
+
+
+def save_slice_npz(data: dict, out_path: Path):
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    np.savez_compressed(
+        out_path,
+        images=data["images"],
+        masks=data["masks"],
+        masks_1=data["masks_1"],
+        masks_2=data["masks_2"],
+        masks_4=data["masks_4"],
+        z_indices=data["z_indices"],
+        original_shape=data["original_shape"],
+    )
+
+
+def run_multimodal_slicing(
+    case_dirs: dict[str, Path],
+    slices_base: Path,
+    modalities: list[str],
+    *,
+    min_nonzero_ratio: float = 0.10,
+    skip_existing: bool = True,
+    verbose: bool = True,
+) -> dict[str, int]:
+    stats = {m: 0 for m in modalities}
+    patient_list = sorted(case_dirs.keys())
+    for i, pid in enumerate(patient_list):
+        if verbose and i % 20 == 0:
+            print(f"  slicing {i+1}/{len(patient_list)}...", flush=True)
+        cdir = case_dirs[pid]
+        for mod in modalities:
+            out = Path(slices_base) / f"slices_{mod}" / f"{pid}.npz"
+            if skip_existing and out.is_file():
+                stats[mod] += 1
+                continue
+            data = process_gli_case(cdir, mod, min_nonzero_ratio)
+            if data is not None:
+                save_slice_npz(data, out)
+                stats[mod] += 1
+    return stats
+
+
+# ---------------------------------------------------------------------------
+# Embeddings
+# ---------------------------------------------------------------------------
+
+
+@torch.no_grad()
+def embed_resnet_slices(slices_list, net, device, batch_size=32, img_size=224):
+    from torchvision import models
+
+    mean = torch.tensor([0.485, 0.456, 0.406], device=device).view(1, 3, 1, 1)
+    std = torch.tensor([0.229, 0.224, 0.225], device=device).view(1, 3, 1, 1)
+    chunks = []
+    for i in range(0, len(slices_list), batch_size):
+        part = slices_list[i : i + batch_size]
+        batch = torch.empty(len(part), 3, img_size, img_size, device=device)
+        for j, s in enumerate(part):
+            t = torch.from_numpy(np.asarray(s, dtype=np.float32))
+            if t.ndim == 2:
+                t = t.unsqueeze(0)
+            t = t.repeat(3, 1, 1).clamp(0, 1)
+            t = F.interpolate(t.unsqueeze(0), size=(img_size, img_size), mode="bilinear", align_corners=False).squeeze(0)
+            batch[j] = t
+        batch = (batch - mean) / std
+        e = net(batch)
+        e = F.normalize(e, dim=1, eps=1e-12)
+        chunks.append(e.cpu().numpy().astype(np.float32))
+    return np.concatenate(chunks, axis=0) if chunks else np.zeros((0, 512), np.float32)
+
+
+def build_resnet18(device):
+    from torchvision import models
+
+    net = models.resnet18(weights=models.ResNet18_Weights.IMAGENET1K_V1)
+    net.fc = torch.nn.Identity()
+    net.eval().to(device)
+    return net
+
+
+def build_medsiglip(cfg: dict, device: torch.device):
+    from transformers import AutoModel, AutoProcessor
+
+    model_id = cfg.get("medsiglip_model_id", "google/medsiglip-448")
+    use_fp16 = bool(cfg.get("medsiglip_fp16", True)) and device.type == "cuda"
+    dtype = torch.float16 if use_fp16 else torch.float32
+    token = cfg.get("hf_token") or os.environ.get("HF_TOKEN") or os.environ.get("HUGGING_FACE_HUB_TOKEN")
+    kw = {"token": token} if token else {}
+    model = AutoModel.from_pretrained(model_id, torch_dtype=dtype, **kw)
+    processor = AutoProcessor.from_pretrained(model_id, **kw)
+    model.eval().to(device)
+    return model, processor, dtype
+
+
+@torch.no_grad()
+def embed_medsiglip_slices(slices_list, model, processor, device, dtype, batch_size, img_size):
+    from PIL import Image
+
+    chunks = []
+    for i in range(0, len(slices_list), batch_size):
+        part = slices_list[i : i + batch_size]
+        pil = []
+        for s in part:
+            arr8 = (np.clip(np.asarray(s, dtype=np.float32), 0, 1) * 255).astype(np.uint8)
+            if arr8.ndim == 2:
+                arr8 = np.stack([arr8] * 3, axis=-1)
+            pil.append(Image.fromarray(arr8, mode="RGB"))
+        inputs = processor(images=pil, return_tensors="pt")
+        pv = inputs["pixel_values"].to(device=device, dtype=dtype)
+        out = model.get_image_features(pixel_values=pv)
+        if torch.is_tensor(out):
+            feats = out
+        elif hasattr(out, "image_embeds") and out.image_embeds is not None:
+            feats = out.image_embeds
+        elif hasattr(out, "pooler_output") and out.pooler_output is not None:
+            feats = out.pooler_output
+        else:
+            feats = out.last_hidden_state[:, 0]
+        feats = F.normalize(feats.float(), dim=1, eps=1e-12)
+        chunks.append(feats.cpu().numpy().astype(np.float32))
+    return np.concatenate(chunks, axis=0)
+
+
+# ---------------------------------------------------------------------------
+# Support selection
+# ---------------------------------------------------------------------------
+
+
+def pick_balanced(cand_idx, sims, support_masks, k, min_ratio, min_pixels):
+    cand = np.asarray(list(cand_idx), dtype=int)
+    if cand.size == 0:
+        return []
+    cand = cand[np.argsort(sims[cand])[::-1]]
+    if min_ratio is None or float(min_ratio) <= 0:
+        return cand[: min(k, len(cand))].tolist()
+    with_m = [i for i in cand.tolist() if np.asarray(support_masks[i]).sum() > min_pixels]
+    without_m = [i for i in cand.tolist() if i not in with_m]
+    n_w = max(0, int(round(k * float(min_ratio))))
+    n_o = k - n_w
+    sel = []
+    if with_m and n_w > 0:
+        t = np.array(with_m, dtype=int)
+        t = t[np.argsort(sims[t])[::-1]]
+        sel.extend(t[: min(n_w, len(t))].tolist())
+    if without_m and n_o > 0:
+        n = np.array(without_m, dtype=int)
+        n = n[np.argsort(sims[n])[::-1]]
+        sel.extend(n[: min(n_o, len(n))].tolist())
+    sel = np.array(sel, dtype=int)
+    if sel.size == 0:
+        return []
+    sel = sel[np.argsort(sims[sel])[::-1]]
+    return sel[: min(k, len(sel))].tolist()
+
+
+def finalize_part_ratio(selected, sims, order, support_masks, k, min_ratio, min_pixels):
+    if min_ratio is None or float(min_ratio) <= 0:
+        return list(dict.fromkeys(selected))[:k]
+
+    def has_m(i):
+        return float(np.asarray(support_masks[i]).sum()) > min_pixels
+
+    k = int(k)
+    tw = max(0, int(round(float(min_ratio) * k)))
+    to = max(0, k - tw)
+    order_list = [int(x) for x in np.asarray(order).ravel()]
+    prio = list(dict.fromkeys(list(selected) + order_list))
+
+    def pick(cands, pool, cap, need, taken=None):
+        out = []
+        taken = set() if taken is None else set(taken)
+        for i in cands:
+            if len(out) >= cap or i in taken or has_m(i) != need:
+                continue
+            out.append(i)
+            taken.add(i)
+        for i in pool:
+            if len(out) >= cap or i in taken or has_m(i) != need:
+                continue
+            out.append(i)
+            taken.add(i)
+        return out
+
+    fw = pick(prio, order_list, tw, True, None)
+    used = set(fw)
+    fo = pick(prio, order_list, to, False, used)
+    final = fw + fo
+    if len(final) < k:
+        for i in order_list:
+            if len(final) >= k or i in used:
+                continue
+            final.append(i)
+            used.add(i)
+    return final[:k]
+
+
+def make_pool_cluster_selector(pool_emb, pool_masks, pool_cluster_labels, n_clusters, cfg):
+    n_closest = int(cfg["n_closest"])
+    min_support_slices = max(1, min(int(cfg.get("min_support_slices", 10)), n_closest))
+    max_cd = cfg.get("max_cosine_distance")
+    min_tr = cfg.get("min_tumor_ratio")
+    min_px = int(cfg.get("min_tumor_pixels", 80))
+    M = int(cfg["diversity_candidate_count"])
+
+    def sims_fn(qemb):
+        return (pool_emb @ qemb.astype(np.float32)).astype(np.float32)
+
+    def select(query_slice, embed_fn, pool_slices, return_meta=False):
+        q = embed_fn([query_slice])[0]
+        sims = sims_fn(q)
+        order = np.argsort(sims)[::-1]
+        reps = []
+        for c in range(n_clusters):
+            members = np.where(pool_cluster_labels == c)[0]
+            if members.size:
+                reps.append(int(members[np.argmax(sims[members])]))
+        reps = list(dict.fromkeys(reps)) or [int(order[0])]
+        rep_arr = np.array(reps, dtype=int)
+        if max_cd is None:
+            eligible = rep_arr
+        else:
+            min_sim = 1.0 - float(max_cd)
+            eligible = rep_arr[sims[rep_arr] >= min_sim]
+        cand = pick_balanced(eligible, sims, pool_masks, M, min_tr, min_px)
+        cand_set = set(cand)
+        rep_order = rep_arr[np.argsort(sims[rep_arr])[::-1]].tolist()
+        for ii in rep_order:
+            if len(cand) >= M or ii in cand_set:
+                break
+            cand.append(ii)
+            cand_set.add(ii)
+        if not cand:
+            cand = [int(order[0])]
+        selected = cand[: min(n_closest, len(cand))]
+        sel_set = set(selected)
+        if len(selected) < min_support_slices:
+            for ii in rep_order + order.tolist():
+                ii = int(ii)
+                if ii in sel_set:
+                    continue
+                selected.append(ii)
+                sel_set.add(ii)
+                if len(selected) >= min_support_slices:
+                    break
+        if len(selected) > n_closest:
+            sa = np.array(selected, dtype=int)
+            selected = sa[np.argsort(sims[sa])[::-1]][:n_closest].tolist()
+        supp_i = [pool_slices[i] for i in selected]
+        supp_m = [pool_masks[i] for i in selected]
+        if return_meta:
+            return {"selected": selected}, supp_i, supp_m
+        return supp_i, supp_m
+
+    return select
+
+
+def make_embed_diverse_selector(pool_emb, pool_masks, cfg, enforce_part_ratio=True):
+    n_closest = int(cfg["n_closest"])
+    min_support_slices = max(1, min(int(cfg.get("min_support_slices", 10)), n_closest))
+    max_cd = cfg.get("max_cosine_distance")
+    min_tr = cfg.get("min_tumor_ratio")
+    min_px = int(cfg.get("min_tumor_pixels", 80))
+    M = int(cfg["diversity_candidate_count"])
+    rs = int(cfg.get("kmeans_random_state", 42))
+    ni = int(cfg.get("kmeans_n_init", 10))
+
+    def select(query_slice, embed_fn, pool_slices, return_meta=False):
+        q = embed_fn([query_slice])[0]
+        sims = (pool_emb @ q.astype(np.float32)).astype(np.float32)
+        order = np.argsort(sims)[::-1]
+        if max_cd is None:
+            eligible = order
+        else:
+            eligible = order[sims[order] >= (1.0 - float(max_cd))]
+        cand = pick_balanced(eligible, sims, pool_masks, M, min_tr, min_px)
+        cand_set = set(cand)
+        if len(cand) < M:
+            for i in order:
+                ii = int(i)
+                if ii in cand_set:
+                    continue
+                cand.append(ii)
+                cand_set.add(ii)
+                if len(cand) >= M:
+                    break
+        if not cand:
+            cand = [int(order[0])]
+        X = pool_emb[np.array(cand, dtype=int)].astype(np.float64)
+        Xs = StandardScaler().fit_transform(X)
+        n_clust = min(n_closest, len(cand))
+        labels = KMeans(n_clusters=n_clust, n_init=ni, random_state=rs).fit_predict(Xs)
+        selected = []
+        for c in range(n_clust):
+            members = [cand[j] for j in np.where(labels == c)[0]]
+            if members:
+                selected.append(int(max(members, key=lambda i: float(sims[i]))))
+        selected = list(dict.fromkeys(selected))
+        sel_set = set(selected)
+        if len(selected) < min_support_slices:
+            for i in order:
+                ii = int(i)
+                if ii in sel_set:
+                    continue
+                selected.append(ii)
+                sel_set.add(ii)
+                if len(selected) >= min_support_slices:
+                    break
+        if len(selected) > n_closest:
+            sa = np.array(selected, dtype=int)
+            selected = sa[np.argsort(sims[sa])[::-1]][:n_closest].tolist()
+        if enforce_part_ratio:
+            selected = finalize_part_ratio(selected, sims, order, pool_masks, n_closest, min_tr, min_px)
+        supp_i = [pool_slices[i] for i in selected]
+        supp_m = [pool_masks[i] for i in selected]
+        if return_meta:
+            return {"selected": selected}, supp_i, supp_m
+        return supp_i, supp_m
+
+    return select
+
+
+# ---------------------------------------------------------------------------
+# Segmentation runners
+# ---------------------------------------------------------------------------
+
+
+def run_volume_segmentation(model, device, qid, slices_dir, pool_slices, pool_masks, select_fn, embed_fn):
+    qdata = load_case(qid, slices_dir)
+    qslices = [qdata["images"][i] for i in range(len(qdata["images"]))]
+    qmasks = [qdata["masks"][i] for i in range(len(qdata["masks"]))]
+    z_indices = qdata["z_indices"]
+    orig_shape = tuple(qdata["original_shape"])
+    n = len(qslices)
+    pred_128 = np.zeros((128, 128, n), dtype=np.float32)
+    for i in range(n):
+        supp_i, supp_m = select_fn(qslices[i], embed_fn, pool_slices)
+        pred_128[:, :, i] = predict_slice(model, qslices[i], supp_i, supp_m, device)
+    h, w, d = orig_shape
+    pred_vol = np.zeros(orig_shape, dtype=np.float32)
+    for j in range(n):
+        z = int(z_indices[j])
+        pred_vol[:, :, z] = cv2.resize(pred_128[:, :, j], (w, h), interpolation=cv2.INTER_LINEAR)
+    return {
+        "pred_128": pred_128,
+        "pred_vol": pred_vol,
+        "masks": qmasks,
+        "images": qslices,
+        "has_gt": np.stack(qmasks).sum() > 0,
+        "z_indices": z_indices,
+        "original_shape": orig_shape,
+    }
+
+
+def fuse_modalities(pred_by_mod: dict[str, np.ndarray], weights: dict[str, float]) -> np.ndarray:
+    mods = [m for m in pred_by_mod if weights.get(m, 0) > 0]
+    if not mods:
+        raise ValueError("No modalities with positive weight")
+    out = np.zeros_like(pred_by_mod[mods[0]], dtype=np.float32)
+    for m in mods:
+        out += float(weights[m]) * pred_by_mod[m]
+    return np.clip(out, 0.0, 1.0)
+
+
+def align_modality_preds(preds: dict[str, dict], modalities: list[str], qid: str):
+    z_sets = []
+    for m in modalities:
+        z_sets.append(set(int(z) for z in preds[m][qid]["z_indices"]))
+    common = sorted(set.intersection(*z_sets))
+    aligned = {}
+    for m in modalities:
+        d = preds[m][qid]
+        z_list = [int(z) for z in d["z_indices"]]
+        z_to_j = {z: j for j, z in enumerate(z_list)}
+        aligned[m] = np.stack([d["pred_128"][:, :, z_to_j[z]] for z in common], axis=-1)
+    masks = preds[modalities[0]][qid]["masks"]
+    z_list0 = [int(z) for z in preds[modalities[0]][qid]["z_indices"]]
+    z_to_j0 = {z: j for j, z in enumerate(z_list0)}
+    masks_al = [masks[z_to_j0[z]] for z in common]
+    return common, aligned, masks_al
+
+
+def dice_for_result(result: dict, threshold: float = 0.5) -> float | None:
+    return compute_dice({result.get("case_id", "x"): result}, threshold=threshold).get(
+        result.get("case_id", "x")
+    )

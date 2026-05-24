@@ -1,0 +1,66 @@
+# Final evaluation on BraTS2023-GLI with UMAP-guided folds.
+# Notebook: notebooks/universeg-final-evaluation-gli-umap.ipynb
+
+raw_data_dir: "/home/pnr/storage/llms/universeg_data/ASNR-MICCAI-BraTS2023-GLI-Challenge-TrainingData"
+slices_base: "/home/pnr/storage/llms/universeg_data/gli_slices"
+checkpoint: "checkpoints/universeg_v1_nf64_ss64_STA.pt"
+output_dir: "/home/pnr/storage/llms/universeg_data/final_eval_gli_output"
+
+umap_folds_json: "configs/brats2023-gli-umap-folds.json"
+support_fold: 0
+query_folds: [1, 2, 3]
+
+modalities: [t1, t2, flair, t1ce]
+tumor_parts: ["1", "2", "4"]
+
+# Optimal fusion weights (from weight-search notebook)
+part_fusion_weights:
+  "1":
+    t1: 0.10
+    t2: 0.30
+    flair: 0.10
+    t1ce: 0.50
+  "2":
+    t1: 0.10
+    t2: 0.20
+    flair: 0.70
+    t1ce: 0.00
+  "4":
+    t1: 0.10
+    t2: 0.00
+    flair: 0.30
+    t1ce: 0.60
+
+# Whole tumour: MedSigLIP + pool-cluster (FLAIR)
+wt_modality: flair
+
+n_closest: 30
+n_previous: 0
+diversity_candidate_count: 100
+kmeans_random_state: 42
+kmeans_n_init: 10
+min_support_slices: 10
+max_cosine_distance: 0.02
+min_tumor_ratio: 0.8
+min_tumor_pixels: 80
+enforce_part_ratio_on_final_support: true
+
+# MedSigLIP (whole tumour)
+medsiglip_model_id: google/medsiglip-448
+medsiglip_image_size: 448
+medsiglip_fp16: true
+medsiglip_embed_batch_size: 8
+hf_token: null
+
+# ResNet (per-part per-modality)
+embed_batch_size: 32
+embed_image_size: 224
+
+dice_threshold: 0.5
+slice_min_nonzero_ratio: 0.10
+skip_existing_slices: true
+
+save_predictions: true
+save_comparison_images: true
+n_viz_best: 3
+n_viz_worst: 3
