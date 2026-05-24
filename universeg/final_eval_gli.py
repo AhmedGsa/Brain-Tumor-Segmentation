@@ -27,6 +27,14 @@ from universeg.predict_utils import (
 SLICE_SIZE = (128, 128)
 MODALITIES_DEFAULT = ["t1", "t2", "flair", "t1ce"]
 
+# BraTS2023-GLI NIfTI suffixes (canonical keys stay t1/t2/flair/t1ce for fusion config).
+MODALITY_NIFTI_SUFFIXES: dict[str, tuple[str, ...]] = {
+    "t1": ("t1n", "t1"),
+    "t1ce": ("t1c", "t1ce"),
+    "t2": ("t2w", "t2"),
+    "flair": ("t2f", "flair"),
+}
+
 
 # ---------------------------------------------------------------------------
 # Folds
@@ -102,14 +110,38 @@ def _preprocess_mask(mask_2d, size=SLICE_SIZE):
     return cv2.resize(m, size, interpolation=cv2.INTER_NEAREST).astype(np.float32)
 
 
-def process_gli_case(case_dir: Path, modality: str, min_nonzero_ratio: float = 0.10):
+def _nifti_filenames(case_id: str, suffix: str) -> tuple[str, str]:
+    """BraTS2023-GLI uses hyphens; legacy BraTS often uses underscores."""
+    return (f"{case_id}-{suffix}.nii.gz", f"{case_id}_{suffix}.nii.gz")
+
+
+def find_modality_nifti(case_dir: Path, modality: str) -> Path | None:
     case_id = case_dir.name
-    img_path = case_dir / f"{case_id}_{modality}.nii.gz"
-    if not img_path.is_file():
+    suffixes = MODALITY_NIFTI_SUFFIXES.get(modality, (modality,))
+    for suf in suffixes:
+        for name in _nifti_filenames(case_id, suf):
+            path = case_dir / name
+            if path.is_file():
+                return path
+    return None
+
+
+def find_seg_nifti(case_dir: Path) -> Path | None:
+    case_id = case_dir.name
+    for name in _nifti_filenames(case_id, "seg"):
+        path = case_dir / name
+        if path.is_file():
+            return path
+    return None
+
+
+def process_gli_case(case_dir: Path, modality: str, min_nonzero_ratio: float = 0.10):
+    img_path = find_modality_nifti(case_dir, modality)
+    if img_path is None:
         return None
-    seg_path = case_dir / f"{case_id}_seg.nii.gz"
+    seg_path = find_seg_nifti(case_dir)
     volume = nib.load(img_path).get_fdata()
-    if seg_path.is_file():
+    if seg_path is not None:
         seg = nib.load(seg_path).get_fdata()
         binary = (seg > 0).astype(np.uint8)
     else:
@@ -154,6 +186,37 @@ def save_slice_npz(data: dict, out_path: Path):
     )
 
 
+def validate_slice_npzs(
+    patient_ids: list[str],
+    slices_base: Path,
+    modalities: list[str],
+) -> dict[str, list[str]]:
+    """Return {modality: case_ids with no .npz on disk}."""
+    missing: dict[str, list[str]] = {m: [] for m in modalities}
+    base = Path(slices_base)
+    for pid in patient_ids:
+        for mod in modalities:
+            if not (base / f"slices_{mod}" / f"{pid}.npz").is_file():
+                missing[mod].append(pid)
+    return missing
+
+
+def assert_slices_ready(
+    patient_ids: list[str],
+    slices_base: Path,
+    modalities: list[str],
+) -> None:
+    missing = validate_slice_npzs(patient_ids, slices_base, modalities)
+    bad = {m: ids for m, ids in missing.items() if ids}
+    if not bad:
+        return
+    lines = [f"  {m}: {len(ids)} missing (e.g. {ids[:3]})" for m, ids in bad.items()]
+    raise FileNotFoundError(
+        "Slice NPZs missing under slices_base. Re-run the slicing cell with "
+        "skip_existing_slices: false after pulling the latest code.\n" + "\n".join(lines)
+    )
+
+
 def run_multimodal_slicing(
     case_dirs: dict[str, Path],
     slices_base: Path,
@@ -164,6 +227,8 @@ def run_multimodal_slicing(
     verbose: bool = True,
 ) -> dict[str, int]:
     stats = {m: 0 for m in modalities}
+    no_nifti: dict[str, list[str]] = {m: [] for m in modalities}
+    no_slices: dict[str, list[str]] = {m: [] for m in modalities}
     patient_list = sorted(case_dirs.keys())
     for i, pid in enumerate(patient_list):
         if verbose and i % 20 == 0:
@@ -174,10 +239,29 @@ def run_multimodal_slicing(
             if skip_existing and out.is_file():
                 stats[mod] += 1
                 continue
+            if find_modality_nifti(cdir, mod) is None:
+                no_nifti[mod].append(pid)
+                continue
             data = process_gli_case(cdir, mod, min_nonzero_ratio)
             if data is not None:
                 save_slice_npz(data, out)
                 stats[mod] += 1
+            else:
+                no_slices[mod].append(pid)
+    if verbose:
+        for mod in modalities:
+            if no_nifti[mod]:
+                print(
+                    f"  {mod}: {len(no_nifti[mod])} cases — no NIfTI found "
+                    f"(e.g. {no_nifti[mod][:2]})",
+                    flush=True,
+                )
+            if no_slices[mod]:
+                print(
+                    f"  {mod}: {len(no_slices[mod])} cases — NIfTI ok but no valid slices "
+                    f"(e.g. {no_slices[mod][:2]})",
+                    flush=True,
+                )
     return stats
 
 

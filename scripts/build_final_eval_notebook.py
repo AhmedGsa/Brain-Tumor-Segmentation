@@ -90,6 +90,8 @@ print(f"  query_folds: {query_folds}  ({len(query_ids)} patients)")
 print(f"  part fusion weights: {part_weights}")"""),
 
     code("""# 2. Multimodal slicing (support + query)
+from universeg.final_eval_gli import assert_slices_ready
+
 print("Slicing multimodal volumes...")
 slice_stats = run_multimodal_slicing(
     case_dirs,
@@ -100,19 +102,24 @@ slice_stats = run_multimodal_slicing(
     verbose=True,
 )
 for m, n in slice_stats.items():
-    print(f"  {m}: {n} npz files")"""),
+    print(f"  {m}: {n}/{len(all_ids)} npz files")
+assert_slices_ready(all_ids, slices_base, modalities)
+print("All slice NPZs present.")"""),
 
     code("""# 3. Whole tumour — MedSigLIP pool-cluster (FLAIR)
 import numpy as np
 import torch
 
 from universeg.final_eval_gli import (
+    assert_slices_ready,
     build_medsiglip,
     embed_medsiglip_slices,
     get_all_support_slices,
     make_pool_cluster_selector,
     run_volume_segmentation,
 )
+
+assert_slices_ready(all_ids, slices_base, [wt_modality])
 
 from universeg.predict_utils import load_model
 

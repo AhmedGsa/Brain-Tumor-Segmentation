@@ -1,6 +1,7 @@
 # Final evaluation on BraTS2023-GLI with UMAP-guided folds.
 # Notebook: notebooks/universeg-final-evaluation-gli-umap.ipynb
 
+# BraTS2023-GLI NIfTI names: {case_id}-t1n|t1c|t2w|t2f|seg.nii.gz (mapped to t1/t1ce/t2/flair below)
 raw_data_dir: "/home/pnr/storage/llms/universeg_data/ASNR-MICCAI-BraTS2023-GLI-Challenge-TrainingData"
 slices_base: "/home/pnr/storage/llms/universeg_data/gli_slices"
 checkpoint: "checkpoints/universeg_v1_nf64_ss64_STA.pt"
@@ -58,7 +59,7 @@ embed_image_size: 224
 
 dice_threshold: 0.5
 slice_min_nonzero_ratio: 0.10
-skip_existing_slices: true
+skip_existing_slices: false  # set true after a full successful slice run
 
 save_predictions: true
 save_comparison_images: true
