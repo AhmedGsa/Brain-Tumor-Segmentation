@@ -51,7 +51,7 @@ medsiglip_model_id: google/medsiglip-448
 medsiglip_image_size: 448
 medsiglip_fp16: true
 medsiglip_embed_batch_size: 8
-hf_token: null
+hf_token: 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
 
 # ResNet (per-part per-modality)
 embed_batch_size: 32
