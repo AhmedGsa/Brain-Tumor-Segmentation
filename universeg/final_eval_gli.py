@@ -549,6 +549,37 @@ def make_embed_diverse_selector(pool_emb, pool_masks, cfg, enforce_part_ratio=Tr
 # ---------------------------------------------------------------------------
 
 
+def run_part_volume_segmentation(
+    model,
+    device,
+    qid: str,
+    slices_dir: Path,
+    part: str,
+    pool_slices,
+    pool_masks,
+    select_fn,
+    embed_fn,
+):
+    """Per-part inference with masks_{part} as support/query GT."""
+    mask_key = f"masks_{part}"
+    qdata = load_case(qid, slices_dir)
+    qslices = [qdata["images"][i] for i in range(len(qdata["images"]))]
+    qmasks = [qdata[mask_key][i] for i in range(len(qdata[mask_key]))]
+    z_indices = qdata["z_indices"]
+    n = len(qslices)
+    pred_128 = np.zeros((128, 128, n), dtype=np.float32)
+    for i in range(n):
+        supp_i, supp_m = select_fn(qslices[i], embed_fn, pool_slices)
+        pred_128[:, :, i] = predict_slice(model, qslices[i], supp_i, supp_m, device)
+    return {
+        "pred_128": pred_128,
+        "masks": qmasks,
+        "has_gt": np.stack(qmasks).sum() > 0,
+        "z_indices": z_indices,
+        "case_id": qid,
+    }
+
+
 def run_volume_segmentation(model, device, qid, slices_dir, pool_slices, pool_masks, select_fn, embed_fn):
     qdata = load_case(qid, slices_dir)
     qslices = [qdata["images"][i] for i in range(len(qdata["images"]))]
@@ -560,7 +591,7 @@ def run_volume_segmentation(model, device, qid, slices_dir, pool_slices, pool_ma
     for i in range(n):
         supp_i, supp_m = select_fn(qslices[i], embed_fn, pool_slices)
         pred_128[:, :, i] = predict_slice(model, qslices[i], supp_i, supp_m, device)
-    h, w, d = orig_shape
+    h, w, _d = orig_shape
     pred_vol = np.zeros(orig_shape, dtype=np.float32)
     for j in range(n):
         z = int(z_indices[j])
@@ -608,3 +639,157 @@ def dice_for_result(result: dict, threshold: float = 0.5) -> float | None:
     return compute_dice({result.get("case_id", "x"): result}, threshold=threshold).get(
         result.get("case_id", "x")
     )
+
+
+# ---------------------------------------------------------------------------
+# Checkpoints (resumable script)
+# ---------------------------------------------------------------------------
+
+
+def _masks_to_stack(masks) -> np.ndarray:
+    if isinstance(masks, np.ndarray) and masks.ndim == 3:
+        return masks.astype(np.float32)
+    return np.stack([np.asarray(m, dtype=np.float32) for m in masks], axis=0)
+
+
+def save_pred_checkpoint(path: Path, result: dict) -> None:
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    np.savez_compressed(
+        path,
+        pred_128=np.asarray(result["pred_128"], dtype=np.float32),
+        masks=_masks_to_stack(result["masks"]),
+        z_indices=np.asarray(result["z_indices"], dtype=np.int32),
+        has_gt=np.bool_(result.get("has_gt", True)),
+    )
+
+
+def load_pred_checkpoint(path: Path, case_id: str | None = None) -> dict:
+    d = np.load(path, allow_pickle=False)
+    n = int(d["masks"].shape[0])
+    masks = [d["masks"][i] for i in range(n)]
+    cid = case_id or path.stem
+    return {
+        "pred_128": d["pred_128"],
+        "masks": masks,
+        "z_indices": d["z_indices"],
+        "has_gt": bool(d["has_gt"]),
+        "case_id": cid,
+    }
+
+
+def write_json_atomic(path: Path, data: Any) -> None:
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(path.suffix + ".tmp")
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(data, f, indent=2)
+    tmp.replace(path)
+
+
+def read_json(path: Path) -> Any:
+    with open(path, encoding="utf-8") as f:
+        return json.load(f)
+
+
+def checkpoint_case_path(root: Path, stage: str, case_id: str, part: str | None = None, mod: str | None = None) -> Path:
+    root = Path(root)
+    safe = case_id.replace("/", "_")
+    if stage == "wt":
+        return root / "wt" / f"{safe}.npz"
+    if stage == "parts":
+        return root / "parts" / f"p{part}" / mod / f"{safe}.npz"
+    if stage == "fused":
+        return root / "fused" / f"p{part}" / f"{safe}.npz"
+    raise ValueError(f"Unknown checkpoint stage: {stage}")
+
+
+def list_completed_cases(root: Path, stage: str, part: str | None = None, mod: str | None = None) -> set[str]:
+    if stage == "wt":
+        d = Path(root) / "wt"
+    elif stage == "parts":
+        d = Path(root) / "parts" / f"p{part}" / mod
+    elif stage == "fused":
+        d = Path(root) / "fused" / f"p{part}"
+    else:
+        raise ValueError(stage)
+    if not d.is_dir():
+        return set()
+    return {p.stem for p in d.glob("*.npz")}
+
+
+def setup_wt_pool_selector(
+    support_ids: list[str],
+    slices_dir: Path,
+    config: dict,
+    embed_fn,
+    cache_path: Path | None = None,
+):
+    """Build MedSigLIP pool embeddings + pool-cluster selector for whole tumour."""
+    from sklearn.cluster import KMeans
+    from sklearn.preprocessing import StandardScaler
+
+    pool_slices, pool_masks = get_all_support_slices(support_ids, slices_dir)
+    cache_path = Path(cache_path) if cache_path else None
+    if cache_path is not None and cache_path.is_file():
+        cached = np.load(cache_path, allow_pickle=False)
+        pool_emb = cached["pool_emb"].astype(np.float32)
+        pool_labels = cached["pool_labels"]
+        n_clust = int(cached["n_clusters"])
+        return pool_slices, pool_masks, make_pool_cluster_selector(
+            pool_emb, pool_masks, pool_labels, n_clust, config
+        )
+
+    pool_emb = embed_fn(pool_slices)
+    Xs = StandardScaler().fit_transform(pool_emb.astype(np.float64))
+    n_clust = min(int(config["diversity_candidate_count"]), len(pool_slices))
+    pool_labels = KMeans(
+        n_clusters=n_clust,
+        n_init=int(config["kmeans_n_init"]),
+        random_state=int(config["kmeans_random_state"]),
+    ).fit_predict(Xs)
+    if cache_path is not None:
+        cache_path.parent.mkdir(parents=True, exist_ok=True)
+        np.savez_compressed(
+            cache_path,
+            pool_emb=pool_emb.astype(np.float32),
+            pool_labels=pool_labels.astype(np.int32),
+            n_clusters=np.int32(n_clust),
+        )
+    selector = make_pool_cluster_selector(pool_emb, pool_masks, pool_labels, n_clust, config)
+    return pool_slices, pool_masks, selector
+
+
+def fuse_case_from_checkpoints(
+    ckpt_root: Path,
+    part: str,
+    qid: str,
+    modalities: list[str],
+    weights: dict[str, float],
+) -> dict:
+    preds: dict[str, dict] = {m: {} for m in modalities}
+    for m in modalities:
+        p = checkpoint_case_path(ckpt_root, "parts", qid, part=part, mod=m)
+        preds[m][qid] = load_pred_checkpoint(p, qid)
+    common_z, aligned, masks_al = align_modality_preds(preds, modalities, qid)
+    fused = fuse_modalities(aligned, weights)
+    return {
+        "pred_128": fused,
+        "masks": masks_al,
+        "z_indices": common_z,
+        "has_gt": np.stack(masks_al).sum() > 0 if masks_al else False,
+        "case_id": qid,
+    }
+
+
+def update_dice_json(dice_path: Path, case_id: str, score: float | None, flush_every: int = 1) -> dict:
+    dice_path = Path(dice_path)
+    table = read_json(dice_path) if dice_path.is_file() else {}
+    table[case_id] = score
+    if flush_every <= 1 or len(table) % flush_every == 0:
+        write_json_atomic(dice_path, table)
+    return table
+
+
+def flush_dice_json(dice_path: Path, table: dict) -> None:
+    write_json_atomic(dice_path, table)

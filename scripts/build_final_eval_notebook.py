@@ -26,7 +26,11 @@ End-to-end pipeline:
 5. **Dice** — per case / per part + summary
 6. **Save** + visualize best/worst predictions
 
-Edit `configs/config-final-evaluation-gli.yaml` then run all cells."""),
+Edit `configs/config-final-evaluation-gli.yaml` then run all cells.
+
+**Recommended:** use the resumable script instead (checkpoints after each case):
+
+`python scripts/run_final_eval_gli.py --config configs/config-final-evaluation-gli.yaml`"""),
 
     code("""# 1. Configuration and fold split
 import json

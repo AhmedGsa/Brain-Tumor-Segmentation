@@ -1,5 +1,6 @@
 # Final evaluation on BraTS2023-GLI with UMAP-guided folds.
-# Notebook: notebooks/universeg-final-evaluation-gli-umap.ipynb
+# Prefer resumable script: python scripts/run_final_eval_gli.py --config configs/config-final-evaluation-gli.yaml
+# Notebook (legacy): notebooks/universeg-final-evaluation-gli-umap.ipynb
 
 # BraTS2023-GLI NIfTI names: {case_id}-t1n|t1c|t2w|t2f|seg.nii.gz (mapped to t1/t1ce/t2/flair below)
 raw_data_dir: "/home/pnr/storage/llms/universeg_data/ASNR-MICCAI-BraTS2023-GLI-Challenge-TrainingData"
@@ -60,6 +61,10 @@ embed_image_size: 224
 dice_threshold: 0.5
 slice_min_nonzero_ratio: 0.10
 skip_existing_slices: false  # set true after a full successful slice run
+
+# Resumable script checkpoints (scripts/run_final_eval_gli.py)
+checkpoint_dir: ""  # fixed path to resume same run; empty = output_dir/checkpoints/<timestamp>
+checkpoint_flush_every: 1  # write dice JSON every N cases
 
 save_predictions: true
 save_comparison_images: true
