@@ -110,6 +110,20 @@ def _preprocess_mask(mask_2d, size=SLICE_SIZE):
     return cv2.resize(m, size, interpolation=cv2.INTER_NEAREST).astype(np.float32)
 
 
+def _pick_et_label(seg: np.ndarray) -> int:
+    """
+    Internal ET mask key stays masks_4 for compatibility.
+    BraTS2023-GLI often uses ET label 3; older BraTS uses 4.
+    """
+    has4 = bool(np.any(seg == 4))
+    has3 = bool(np.any(seg == 3))
+    if has4:
+        return 4
+    if has3:
+        return 3
+    return 4
+
+
 def _nifti_filenames(case_id: str, suffix: str) -> tuple[str, str]:
     """BraTS2023-GLI uses hyphens; legacy BraTS often uses underscores."""
     return (f"{case_id}-{suffix}.nii.gz", f"{case_id}_{suffix}.nii.gz")
@@ -144,9 +158,11 @@ def process_gli_case(case_dir: Path, modality: str, min_nonzero_ratio: float = 0
     if seg_path is not None:
         seg = nib.load(seg_path).get_fdata()
         binary = (seg > 0).astype(np.uint8)
+        et_label = _pick_et_label(seg)
     else:
         seg = np.zeros(volume.shape, dtype=np.float32)
         binary = np.zeros(volume.shape, dtype=np.uint8)
+        et_label = 4
 
     slices_raw, labels_raw, z_indices = _extract_slices(volume, binary, min_nonzero_ratio)
     if not slices_raw:
@@ -160,7 +176,7 @@ def process_gli_case(case_dir: Path, modality: str, min_nonzero_ratio: float = 0
     for i, z in enumerate(z_indices):
         masks_1[i] = _preprocess_mask(seg[:, :, z] == 1)
         masks_2[i] = _preprocess_mask(seg[:, :, z] == 2)
-        masks_4[i] = _preprocess_mask(seg[:, :, z] == 4)
+        masks_4[i] = _preprocess_mask(seg[:, :, z] == et_label)
     return {
         "images": images,
         "masks": masks,
