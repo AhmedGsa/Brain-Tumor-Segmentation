@@ -28,11 +28,29 @@ def repo_root() -> Path:
 def resolve_config_paths(config: dict, root: Optional[Path] = None) -> None:
     """Resolve relative path fields in config against repo root (mutates config)."""
     root = root or repo_root()
-    for k in ("slices_dir", "checkpoint", "output_dir", "slices_base"):
+    path_keys = (
+        "slices_dir",
+        "slices_base",
+        "support_slices_base",
+        "validation_slices_base",
+        "checkpoint",
+        "output_dir",
+        "test_data_dir",
+        "support_data_dir",
+        "raw_data_dir",
+        "slices_root",
+        "submission_dir",
+        "predictions_dir",
+        "fusion_output_dir",
+        "checkpoint_dir",
+    )
+    for k in path_keys:
         if k not in config or config[k] is None:
             continue
         val = config[k]
-        if isinstance(val, str) and not Path(val).is_absolute():
+        if not isinstance(val, str) or not val.strip():
+            continue
+        if not Path(val).is_absolute():
             config[k] = str((root / val).resolve())
 
 

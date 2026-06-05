@@ -92,9 +92,6 @@ part_weights = {
 dice_threshold = float(config.get("dice_threshold", 0.5))
 wt_modality = str(config.get("wt_modality", "flair"))
 
-support_dirs = discover_case_dirs(support_data_dir, support_ids)
-query_dirs = discover_case_dirs(test_data_dir, query_ids) if query_ids else {}
-
 run_stamp = datetime.now().strftime("%Y-%m-%d_%H-%M-%S")
 run_out = output_dir / "history" / run_stamp
 run_out.mkdir(parents=True, exist_ok=True)
@@ -102,8 +99,9 @@ run_out.mkdir(parents=True, exist_ok=True)
 part_names = {"1": "necrosis", "2": "edema", "4": "enhancing"}
 
 print("Final evaluation — BraTS validation")
-print(f"  test_data_dir: {test_data_dir}")
-print(f"  support_data_dir: {support_data_dir}")
+print(f"  ROOT: {ROOT}")
+print(f"  test_data_dir: {test_data_dir}  (exists={test_data_dir.is_dir()})")
+print(f"  support_data_dir: {support_data_dir}  (exists={support_data_dir.is_dir()})")
 print(f"  support_slices_base: {support_slices_base}")
 print(f"  validation_slices_base: {validation_slices_base}")
 print(f"  output: {run_out}")
@@ -114,39 +112,64 @@ if query_ids:
 print(f"  part fusion weights: {part_weights}")"""),
 
     code("""# 2. Multimodal slicing — support (optional) + validation queries
-from universeg.final_eval_gli import assert_slices_ready
+from universeg.final_eval_gli import assert_slices_ready, validate_slice_npzs
 
 min_ratio = float(config.get("slice_min_nonzero_ratio", 0.10))
 skip_support = bool(config.get("skip_existing_support_slices", True))
 skip_query = bool(config.get("skip_existing_slices", True))
 
-print("Slicing support pool (skip if npz already in support_slices_base)...")
-support_stats = run_multimodal_slicing(
-    support_dirs,
-    support_slices_base,
-    modalities,
-    min_nonzero_ratio=min_ratio,
-    skip_existing=skip_support,
-    verbose=True,
-)
-for m, n in support_stats.items():
-    print(f"  support {m}: {n}/{len(support_ids)} npz files")
+missing_support = validate_slice_npzs(support_ids, support_slices_base, modalities)
+need_support_nifti = any(missing_support[m] for m in modalities)
+
+if need_support_nifti:
+    print("Some support slice NPZs are missing — slicing from raw NIfTI in support_data_dir...")
+    support_dirs = discover_case_dirs(support_data_dir, support_ids)
+    support_stats = run_multimodal_slicing(
+        support_dirs,
+        support_slices_base,
+        modalities,
+        min_nonzero_ratio=min_ratio,
+        skip_existing=skip_support,
+        verbose=True,
+    )
+    for m, n in support_stats.items():
+        print(f"  support {m}: {n}/{len(support_ids)} npz files")
+else:
+    print("Support slice NPZs already present under support_slices_base; skipping support NIfTI slicing.")
+
 assert_slices_ready(support_ids, support_slices_base, modalities)
 
 if not query_ids:
-    raise RuntimeError("No validation cases found under test_data_dir. Check paths or set test_case_ids.")
+    raise RuntimeError(
+        f"No validation cases found under {test_data_dir}. "
+        "Check test_data_dir path or set test_case_ids in the config."
+    )
 
-print("\\nSlicing validation queries into validation_slices_base...")
-query_stats = run_multimodal_slicing(
-    query_dirs,
-    validation_slices_base,
-    modalities,
-    min_nonzero_ratio=min_ratio,
-    skip_existing=skip_query,
-    verbose=True,
-)
-for m, n in query_stats.items():
-    print(f"  validation {m}: {n}/{len(query_ids)} npz files")
+missing_query = validate_slice_npzs(query_ids, validation_slices_base, modalities)
+need_query_nifti = any(missing_query[m] for m in modalities)
+
+if need_query_nifti:
+    if not test_data_dir.is_dir():
+        raise FileNotFoundError(
+            f"test_data_dir not found: {test_data_dir}\\n"
+            "Set test_data_dir in configs/config-final-evaluation-validation.yaml "
+            "to the folder containing validation case sub-folders."
+        )
+    print("\\nSlicing validation queries into validation_slices_base...")
+    query_dirs = discover_case_dirs(test_data_dir, query_ids)
+    query_stats = run_multimodal_slicing(
+        query_dirs,
+        validation_slices_base,
+        modalities,
+        min_nonzero_ratio=min_ratio,
+        skip_existing=skip_query,
+        verbose=True,
+    )
+    for m, n in query_stats.items():
+        print(f"  validation {m}: {n}/{len(query_ids)} npz files")
+else:
+    print("Validation slice NPZs already present; skipping validation NIfTI slicing.")
+
 assert_slices_ready(query_ids, validation_slices_base, modalities)
 print("All required slice NPZs present.")"""),
 
