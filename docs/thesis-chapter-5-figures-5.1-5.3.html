@@ -1,0 +1,841 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Chapter 5 — Figures 5.1, 5.2, 5.3</title>
+  <style>
+    :root {
+      --bg: #f8f9fb;
+      --paper: #ffffff;
+      --ink: #1a1d23;
+      --muted: #5c6573;
+      --line: #d8dee8;
+      --phase1: #2563eb;
+      --phase2: #7c3aed;
+      --phase3: #059669;
+      --query: #dc2626;
+      --support: #0284c7;
+      --cluster-a: #f59e0b;
+      --cluster-b: #10b981;
+      --cluster-c: #8b5cf6;
+      --cluster-d: #ec4899;
+      --shadow: 0 4px 24px rgba(26, 29, 35, 0.08);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+      background: var(--bg);
+      color: var(--ink);
+      line-height: 1.5;
+      padding: 2rem 1.5rem 4rem;
+    }
+
+    .page {
+      max-width: 1100px;
+      margin: 0 auto;
+    }
+
+    header {
+      text-align: center;
+      margin-bottom: 3rem;
+    }
+
+    header h1 {
+      font-size: 1.75rem;
+      font-weight: 600;
+      letter-spacing: -0.02em;
+    }
+
+    header p {
+      color: var(--muted);
+      margin-top: 0.5rem;
+      font-size: 0.95rem;
+    }
+
+    figure.fig-panel {
+      background: var(--paper);
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      box-shadow: var(--shadow);
+      margin-bottom: 3rem;
+      overflow: hidden;
+      page-break-inside: avoid;
+    }
+
+    figcaption {
+      padding: 1rem 1.5rem 1.25rem;
+      border-top: 1px solid var(--line);
+      font-size: 0.9rem;
+    }
+
+    figcaption strong {
+      display: block;
+      font-size: 1rem;
+      margin-bottom: 0.35rem;
+    }
+
+    figcaption span {
+      color: var(--muted);
+    }
+
+    .diagram-body {
+      padding: 2rem 1.5rem 1.5rem;
+    }
+
+    /* ── Figure 5.1 ── */
+    .roadmap {
+      display: flex;
+      flex-direction: column;
+      gap: 0;
+      align-items: stretch;
+    }
+
+    @media (min-width: 900px) {
+      .roadmap {
+        flex-direction: row;
+        align-items: stretch;
+      }
+    }
+
+    .phase {
+      flex: 1;
+      border: 2px solid var(--line);
+      border-radius: 10px;
+      padding: 1.25rem;
+      position: relative;
+      background: var(--paper);
+    }
+
+    .phase + .phase {
+      margin-top: 1rem;
+    }
+
+    @media (min-width: 900px) {
+      .phase + .phase {
+        margin-top: 0;
+        margin-left: 2.5rem;
+      }
+
+      .phase + .phase::before {
+        content: "→";
+        position: absolute;
+        left: -1.75rem;
+        top: 50%;
+        transform: translateY(-50%);
+        font-size: 1.5rem;
+        color: var(--muted);
+        font-weight: 300;
+      }
+    }
+
+    .phase-1 { border-color: var(--phase1); }
+    .phase-2 { border-color: var(--phase2); }
+    .phase-3 { border-color: var(--phase3); }
+
+    .phase-num {
+      display: inline-block;
+      font-size: 0.7rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      padding: 0.2rem 0.55rem;
+      border-radius: 4px;
+      margin-bottom: 0.5rem;
+      color: #fff;
+    }
+
+    .phase-1 .phase-num { background: var(--phase1); }
+    .phase-2 .phase-num { background: var(--phase2); }
+    .phase-3 .phase-num { background: var(--phase3); }
+
+    .phase h3 {
+      font-size: 1.05rem;
+      margin-bottom: 0.75rem;
+    }
+
+    .phase ul {
+      list-style: none;
+      font-size: 0.82rem;
+      color: var(--muted);
+    }
+
+    .phase li {
+      padding: 0.25rem 0 0.25rem 1rem;
+      position: relative;
+    }
+
+    .phase li::before {
+      content: "•";
+      position: absolute;
+      left: 0;
+      color: var(--ink);
+    }
+
+    .phase .outcome {
+      margin-top: 0.85rem;
+      padding-top: 0.75rem;
+      border-top: 1px dashed var(--line);
+      font-size: 0.8rem;
+      font-weight: 600;
+    }
+
+    .phase-1 .outcome { color: var(--phase1); }
+    .phase-2 .outcome { color: var(--phase2); }
+    .phase-3 .outcome { color: var(--phase3); }
+
+    /* ── Figure 5.2 ── */
+    .pipeline-wrap {
+      max-width: 920px;
+      margin: 0 auto;
+    }
+
+    .pipeline-wrap svg {
+      width: 100%;
+      height: auto;
+      display: block;
+    }
+
+    .embed-viz {
+      margin: 1.5rem auto 0;
+      max-width: 520px;
+    }
+
+    .embed-viz svg {
+      width: 100%;
+      height: auto;
+      display: block;
+    }
+
+    .legend-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 1rem;
+      justify-content: center;
+      margin-top: 1rem;
+      font-size: 0.75rem;
+      color: var(--muted);
+    }
+
+    .legend-row span {
+      display: flex;
+      align-items: center;
+      gap: 0.35rem;
+    }
+
+    .dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      display: inline-block;
+    }
+
+    .params-box {
+      margin-top: 1.25rem;
+      padding: 0.75rem 1rem;
+      background: #f1f5f9;
+      border-radius: 8px;
+      font-size: 0.78rem;
+      color: var(--muted);
+      text-align: center;
+    }
+
+    .params-box strong { color: var(--ink); }
+
+    /* ── Figure 5.3 ── */
+    .compare-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 1.5rem;
+    }
+
+    @media (min-width: 768px) {
+      .compare-grid {
+        grid-template-columns: 1fr 1fr;
+      }
+    }
+
+    .compare-panel {
+      border: 2px solid var(--line);
+      border-radius: 10px;
+      padding: 1rem;
+    }
+
+    .compare-panel.left { border-color: var(--support); }
+    .compare-panel.right { border-color: var(--phase2); }
+
+    .compare-panel h4 {
+      font-size: 0.85rem;
+      text-align: center;
+      margin-bottom: 0.25rem;
+    }
+
+    .compare-panel .subtitle {
+      text-align: center;
+      font-size: 0.72rem;
+      color: var(--muted);
+      margin-bottom: 1rem;
+    }
+
+    .compare-panel.left h4 { color: var(--support); }
+    .compare-panel.right h4 { color: var(--phase2); }
+
+    .compare-panel svg {
+      width: 100%;
+      height: auto;
+      display: block;
+      max-width: 100%;
+      overflow: hidden;
+    }
+
+    .compare-note {
+      margin-top: 1rem;
+      padding: 0.85rem 1rem;
+      background: #fffbeb;
+      border: 1px solid #fde68a;
+      border-radius: 8px;
+      font-size: 0.8rem;
+      color: #92400e;
+    }
+
+    .compare-note strong { color: #78350f; }
+
+    .usage-box {
+      margin-top: 1.25rem;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 0.75rem;
+    }
+
+    .usage-item {
+      padding: 0.65rem 0.85rem;
+      border-radius: 8px;
+      font-size: 0.78rem;
+    }
+
+    .usage-item.wt {
+      background: #ecfdf5;
+      border: 1px solid #a7f3d0;
+    }
+
+    .usage-item.parts {
+      background: #eff6ff;
+      border: 1px solid #bfdbfe;
+    }
+
+    .usage-item strong {
+      display: block;
+      font-size: 0.72rem;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      margin-bottom: 0.2rem;
+    }
+
+    .usage-item.wt strong { color: var(--phase3); }
+    .usage-item.parts strong { color: var(--support); }
+
+    /* ── Figure 5.7 ── */
+    .umap-fig {
+      max-width: 880px;
+      margin: 0 auto;
+    }
+
+    .fold-strip {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.5rem;
+      justify-content: center;
+      margin-bottom: 1.25rem;
+    }
+
+    .fold-chip {
+      flex: 1 1 72px;
+      min-width: 64px;
+      max-width: 88px;
+      text-align: center;
+      padding: 0.55rem 0.35rem;
+      border-radius: 6px;
+      border: 1.5px solid var(--line);
+      background: #fff;
+      font-size: 0.72rem;
+    }
+
+    .fold-chip .fold-id {
+      display: block;
+      font-weight: 700;
+      font-size: 0.85rem;
+      margin-bottom: 0.15rem;
+    }
+
+    .fold-chip .fold-n {
+      display: block;
+      color: var(--muted);
+      font-size: 0.68rem;
+    }
+
+    .fold-chip.support {
+      border-color: var(--phase3);
+      background: #ecfdf5;
+    }
+
+    .fold-chip.support .fold-id { color: var(--phase3); }
+
+    .fold-chip.query {
+      border-color: var(--phase1);
+      background: #eff6ff;
+    }
+
+    .fold-chip.query .fold-id { color: var(--phase1); }
+
+    .fold-chip.unused {
+      border-color: #e2e8f0;
+      background: #f8fafc;
+      opacity: 0.85;
+    }
+
+    .fold-chip.unused .fold-id { color: #94a3b8; }
+
+    .umap-legend {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 1rem;
+      justify-content: center;
+      margin-top: 1rem;
+      font-size: 0.75rem;
+      color: var(--muted);
+    }
+
+    .umap-legend span {
+      display: flex;
+      align-items: center;
+      gap: 0.35rem;
+    }
+
+    .umap-summary {
+      margin-top: 1rem;
+      padding: 0.85rem 1rem;
+      background: #f1f5f9;
+      border-radius: 8px;
+      font-size: 0.78rem;
+      color: var(--muted);
+      text-align: center;
+      line-height: 1.55;
+    }
+
+    .umap-summary strong { color: var(--ink); }
+
+    @media print {
+      body { background: #fff; padding: 0; }
+      figure.fig-panel { box-shadow: none; break-inside: avoid; }
+    }
+  </style>
+</head>
+<body>
+  <div class="page">
+    <header>
+      <h1>Chapter 5 — Conceptual Figures</h1>
+      <p>Experimental roadmap, support-selection strategies, and UMAP fold assignment (Figures 5.1–5.3, 5.7)</p>
+    </header>
+
+    <!-- ═══════════════════ FIGURE 5.1 ═══════════════════ -->
+    <figure class="fig-panel" id="fig-5-1">
+      <div class="diagram-body">
+        <div class="roadmap">
+          <div class="phase phase-1">
+            <span class="phase-num">Phase 1</span>
+            <h3>Development studies</h3>
+            <ul>
+              <li>Fixed support → intensity cosine → embeddings</li>
+              <li>Query-conditioned vs pool-level diversity</li>
+              <li>MedSigLIP vs ResNet (whole tumour)</li>
+              <li>Single-sequence vs multimodal fusion</li>
+              <li>Fusion weight grid search</li>
+              <li>Sigmoid threshold sweep</li>
+            </ul>
+            <div class="outcome">→ Compare strategies on ~24 support / ~18 query patients (BraTS 2021)</div>
+          </div>
+
+          <div class="phase phase-2">
+            <span class="phase-num">Phase 2</span>
+            <h3>Hyperparameter calibration</h3>
+            <ul>
+              <li>K = 30 supports, M = 100 candidates</li>
+              <li>Tumour-balance &amp; similarity filters</li>
+              <li>Binarisation threshold = 0.5</li>
+              <li>Fusion weights per structure (Table 5.5)</li>
+              <li>WT: MedSigLIP + pool cluster on FLAIR</li>
+              <li>Parts: ResNet + query diversity × 4 mods</li>
+            </ul>
+            <div class="outcome">→ Freeze one configuration before large-scale eval</div>
+          </div>
+
+          <div class="phase phase-3">
+            <span class="phase-num">Phase 3</span>
+            <h3>Final GLI evaluation</h3>
+            <ul>
+              <li>BraTS2023-GLI training set (1,251 patients)</li>
+              <li>UMAP-guided folds: support fold 0 (126)</li>
+              <li>Query folds 1–3 (375 patients)</li>
+              <li>Strict patient-level hold-out</li>
+              <li>Mean Dice vs expert GT; nnU-Net baseline</li>
+            </ul>
+            <div class="outcome">→ Reported thesis results (Table 5.6)</div>
+          </div>
+        </div>
+      </div>
+      <figcaption>
+        <strong>Figure 5.1 — Three-phase experimental roadmap.</strong>
+        <span>The empirical programme proceeds from comparative development experiments on a small cohort, through systematic fixation of hyperparameters and design choices, to definitive evaluation on BraTS2023-GLI with UMAP-guided support and query folds.</span>
+      </figcaption>
+    </figure>
+
+    <!-- ═══════════════════ FIGURE 5.2 ═══════════════════ -->
+    <figure class="fig-panel" id="fig-5-2">
+      <div class="diagram-body">
+        <div class="pipeline-wrap">
+          <svg viewBox="0 0 900 88" xmlns="http://www.w3.org/2000/svg" aria-label="Query-conditioned diversity pipeline">
+            <defs>
+              <marker id="pipe-arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
+                <path d="M0,0 L8,4 L0,8 Z" fill="#64748b"/>
+              </marker>
+            </defs>
+            <g font-family="Segoe UI, system-ui, sans-serif">
+              <rect x="4" y="20" width="88" height="48" rx="2" fill="#fff" stroke="#1a1d23" stroke-width="1.25"/>
+              <text x="48" y="42" text-anchor="middle" font-size="11" font-weight="600" fill="#1a1d23">Query</text>
+              <text x="48" y="56" text-anchor="middle" font-size="9" fill="#64748b">slice</text>
+
+              <line x1="92" y1="44" x2="108" y2="44" stroke="#64748b" stroke-width="1.25" marker-end="url(#pipe-arrow)"/>
+
+              <rect x="108" y="20" width="100" height="48" rx="2" fill="#fff" stroke="#1a1d23" stroke-width="1.25"/>
+              <text x="158" y="42" text-anchor="middle" font-size="11" font-weight="600" fill="#1a1d23">Embed</text>
+              <text x="158" y="56" text-anchor="middle" font-size="9" fill="#64748b">ResNet-18</text>
+
+              <line x1="208" y1="44" x2="224" y2="44" stroke="#64748b" stroke-width="1.25" marker-end="url(#pipe-arrow)"/>
+
+              <rect x="224" y="20" width="108" height="48" rx="2" fill="#fff" stroke="#1a1d23" stroke-width="1.25"/>
+              <text x="278" y="42" text-anchor="middle" font-size="11" font-weight="600" fill="#1a1d23">Rank</text>
+              <text x="278" y="56" text-anchor="middle" font-size="9" fill="#64748b">cosine sim.</text>
+
+              <line x1="332" y1="44" x2="348" y2="44" stroke="#64748b" stroke-width="1.25" marker-end="url(#pipe-arrow)"/>
+
+              <rect x="348" y="20" width="118" height="48" rx="2" fill="#fff" stroke="#1a1d23" stroke-width="1.25"/>
+              <text x="407" y="42" text-anchor="middle" font-size="11" font-weight="600" fill="#1a1d23">Candidates</text>
+              <text x="407" y="56" text-anchor="middle" font-size="9" fill="#64748b">top M, tumour-balanced</text>
+
+              <line x1="466" y1="44" x2="482" y2="44" stroke="#64748b" stroke-width="1.25" marker-end="url(#pipe-arrow)"/>
+
+              <rect x="482" y="20" width="118" height="48" rx="2" fill="#fff" stroke="#1a1d23" stroke-width="1.25"/>
+              <text x="541" y="42" text-anchor="middle" font-size="11" font-weight="600" fill="#1a1d23">Cluster</text>
+              <text x="541" y="56" text-anchor="middle" font-size="9" fill="#64748b">k-means on embeddings</text>
+
+              <line x1="600" y1="44" x2="616" y2="44" stroke="#64748b" stroke-width="1.25" marker-end="url(#pipe-arrow)"/>
+
+              <rect x="616" y="20" width="128" height="48" rx="2" fill="#fff" stroke="#1a1d23" stroke-width="1.25"/>
+              <text x="680" y="42" text-anchor="middle" font-size="11" font-weight="600" fill="#1a1d23">Select</text>
+              <text x="680" y="56" text-anchor="middle" font-size="9" fill="#64748b">1 per cluster → query</text>
+
+              <line x1="744" y1="44" x2="760" y2="44" stroke="#64748b" stroke-width="1.25" marker-end="url(#pipe-arrow)"/>
+
+              <rect x="760" y="20" width="136" height="48" rx="2" fill="#fff" stroke="#1a1d23" stroke-width="1.25"/>
+              <text x="828" y="42" text-anchor="middle" font-size="11" font-weight="600" fill="#1a1d23">Segment</text>
+              <text x="828" y="56" text-anchor="middle" font-size="9" fill="#64748b">K = 30 → UniVerSeg</text>
+            </g>
+          </svg>
+        </div>
+
+        <div class="embed-viz">
+          <svg viewBox="0 0 520 200" xmlns="http://www.w3.org/2000/svg" aria-label="Embedding space clustering schematic">
+            <rect width="520" height="200" fill="#fafbfc" rx="8" stroke="#d8dee8"/>
+            <text x="260" y="22" text-anchor="middle" font-size="11" fill="#5c6573" font-family="Segoe UI, sans-serif">Embedding space (schematic) — per query slice</text>
+
+            <ellipse cx="130" cy="110" rx="70" ry="55" fill="rgba(245,158,11,0.15)" stroke="#f59e0b" stroke-width="1.5" stroke-dasharray="4 3"/>
+            <ellipse cx="280" cy="95" rx="75" ry="50" fill="rgba(16,185,129,0.15)" stroke="#10b981" stroke-width="1.5" stroke-dasharray="4 3"/>
+            <ellipse cx="400" cy="120" rx="65" ry="48" fill="rgba(139,92,246,0.15)" stroke="#8b5cf6" stroke-width="1.5" stroke-dasharray="4 3"/>
+
+            <circle cx="100" cy="100" r="5" fill="#f59e0b" opacity="0.5"/>
+            <circle cx="120" cy="125" r="5" fill="#f59e0b" opacity="0.5"/>
+            <circle cx="145" cy="90" r="5" fill="#f59e0b" opacity="0.5"/>
+            <circle cx="155" cy="115" r="5" fill="#f59e0b" opacity="0.5"/>
+            <circle cx="250" cy="85" r="5" fill="#10b981" opacity="0.5"/>
+            <circle cx="270" cy="105" r="5" fill="#10b981" opacity="0.5"/>
+            <circle cx="295" cy="95" r="5" fill="#10b981" opacity="0.5"/>
+            <circle cx="310" cy="115" r="5" fill="#10b981" opacity="0.5"/>
+            <circle cx="380" cy="105" r="5" fill="#8b5cf6" opacity="0.5"/>
+            <circle cx="405" cy="130" r="5" fill="#8b5cf6" opacity="0.5"/>
+            <circle cx="420" cy="100" r="5" fill="#8b5cf6" opacity="0.5"/>
+
+            <circle cx="130" cy="108" r="9" fill="#f59e0b" stroke="#fff" stroke-width="2"/>
+            <circle cx="280" cy="98" r="9" fill="#10b981" stroke="#fff" stroke-width="2"/>
+            <circle cx="400" cy="118" r="9" fill="#8b5cf6" stroke="#fff" stroke-width="2"/>
+
+            <polygon points="200,155 203,163 212,163 205,169 208,177 200,172 192,177 195,169 188,163 197,163" fill="#dc2626" stroke="#fff" stroke-width="1"/>
+            <text x="200" y="192" text-anchor="middle" font-size="10" fill="#dc2626" font-weight="600" font-family="Segoe UI, sans-serif">Query</text>
+
+            <line x1="200" y1="168" x2="130" y2="115" stroke="#dc2626" stroke-width="1" stroke-dasharray="3 2" opacity="0.6"/>
+            <line x1="200" y1="168" x2="280" y2="105" stroke="#dc2626" stroke-width="1" stroke-dasharray="3 2" opacity="0.6"/>
+            <line x1="200" y1="168" x2="400" y2="125" stroke="#dc2626" stroke-width="1" stroke-dasharray="3 2" opacity="0.6"/>
+
+            <text x="130" y="78" text-anchor="middle" font-size="9" fill="#b45309" font-family="Segoe UI, sans-serif">Cluster 1</text>
+            <text x="280" y="68" text-anchor="middle" font-size="9" fill="#047857" font-family="Segoe UI, sans-serif">Cluster 2</text>
+            <text x="400" y="78" text-anchor="middle" font-size="9" fill="#6d28d9" font-family="Segoe UI, sans-serif">Cluster 3</text>
+          </svg>
+        </div>
+
+        <div class="legend-row">
+          <span><i class="dot" style="background:#f59e0b"></i> Candidate supports</span>
+          <span><i class="dot" style="background:#dc2626"></i> Query slice</span>
+          <span><i class="dot" style="background:#10b981;border:2px solid #fff;box-shadow:0 0 0 1px #10b981"></i> Selected (1 per cluster, nearest to query)</span>
+        </div>
+
+        <div class="params-box">
+          <strong>Typical settings:</strong> M ≈ 100 candidates → K-means → K = 30 final supports &nbsp;|&nbsp;
+          ≥ 80% supports must contain target structure &nbsp;|&nbsp;
+          Re-run <em>for every query slice</em>
+        </div>
+      </div>
+      <figcaption>
+        <strong>Figure 5.2 — Query-conditioned diversity.</strong>
+        <span>For each query slice, supports are embedded and ranked by cosine similarity. The top tumour-balanced candidates are clustered in embedding space; the exemplar closest to the query is retained from each cluster. Tumour-presence rules yield the final support set passed to the frozen UniVerSeg segmenter. Used for sub-region segmentation across MRI sequences.</span>
+      </figcaption>
+    </figure>
+
+    <!-- ═══════════════════ FIGURE 5.3 ═══════════════════ -->
+    <figure class="fig-panel" id="fig-5-3">
+      <div class="diagram-body">
+        <div class="compare-grid">
+          <!-- Left: Query-conditioned -->
+          <div class="compare-panel left">
+            <h4>Query-conditioned diversity</h4>
+            <p class="subtitle">Clustering runs <strong>per query slice</strong> on local top-M candidates</p>
+            <svg viewBox="0 0 340 220" xmlns="http://www.w3.org/2000/svg">
+              <rect width="340" height="220" fill="#f8fafc" rx="6"/>
+
+              <!-- Query A region - dense duplicates -->
+              <text x="85" y="18" text-anchor="middle" font-size="10" fill="#0284c7" font-weight="600" font-family="Segoe UI,sans-serif">Query A (dense region)</text>
+              <ellipse cx="85" cy="75" rx="55" ry="40" fill="rgba(2,132,199,0.12)" stroke="#0284c7" stroke-width="1"/>
+              <circle cx="70" cy="70" r="4" fill="#0284c7" opacity="0.7"/>
+              <circle cx="82" cy="65" r="4" fill="#0284c7" opacity="0.7"/>
+              <circle cx="95" cy="72" r="4" fill="#0284c7" opacity="0.7"/>
+              <circle cx="78" cy="82" r="4" fill="#0284c7" opacity="0.7"/>
+              <circle cx="90" cy="80" r="4" fill="#0284c7" opacity="0.7"/>
+              <polygon points="85,95 87,100 92,100 88,103 90,108 85,105 80,108 82,103 78,100 83,100" fill="#dc2626"/>
+              <text x="85" y="118" text-anchor="middle" font-size="8" fill="#64748b" font-family="Segoe UI,sans-serif">Similar supports</text>
+              <text x="85" y="128" text-anchor="middle" font-size="8" fill="#64748b" font-family="Segoe UI,sans-serif">often near-duplicates</text>
+
+              <!-- Query B -->
+              <text x="255" y="18" text-anchor="middle" font-size="10" fill="#0284c7" font-weight="600" font-family="Segoe UI,sans-serif">Query B (different slice)</text>
+              <ellipse cx="255" cy="75" rx="55" ry="40" fill="rgba(2,132,199,0.12)" stroke="#0284c7" stroke-width="1"/>
+              <circle cx="240" cy="68" r="4" fill="#0284c7" opacity="0.7"/>
+              <circle cx="265" cy="72" r="4" fill="#0284c7" opacity="0.7"/>
+              <circle cx="250" cy="85" r="4" fill="#0284c7" opacity="0.7"/>
+              <polygon points="255,95 257,100 262,100 258,103 260,108 255,105 250,108 252,103 248,100 253,100" fill="#dc2626"/>
+
+              <!-- Per-query clustering arrows -->
+              <text x="170" y="155" text-anchor="middle" font-size="9" fill="#475569" font-family="Segoe UI,sans-serif">K-means repeated for each query</text>
+              <path d="M 85 140 L 85 165 L 60 165" fill="none" stroke="#94a3b8" stroke-width="1.5" marker-end="url(#arr)"/>
+              <path d="M 255 140 L 255 165 L 280 165" fill="none" stroke="#94a3b8" stroke-width="1.5" marker-end="url(#arr)"/>
+
+              <rect x="30" y="172" width="110" height="28" rx="4" fill="#eff6ff" stroke="#0284c7"/>
+              <text x="85" y="190" text-anchor="middle" font-size="9" fill="#0369a1" font-family="Segoe UI,sans-serif">Support set for A</text>
+              <rect x="200" y="172" width="110" height="28" rx="4" fill="#eff6ff" stroke="#0284c7"/>
+              <text x="255" y="190" text-anchor="middle" font-size="9" fill="#0369a1" font-family="Segoe UI,sans-serif">Support set for B</text>
+
+              <defs>
+                <marker id="arr" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto">
+                  <path d="M0,0 L6,3 L0,6 Z" fill="#94a3b8"/>
+                </marker>
+              </defs>
+            </svg>
+          </div>
+
+          <!-- Right: Pool-level -->
+          <div class="compare-panel right">
+            <h4>Pool-level clustering</h4>
+            <p class="subtitle">Entire support pool clustered <strong>once</strong>; query picks best per global cluster</p>
+            <svg viewBox="0 0 340 220" xmlns="http://www.w3.org/2000/svg">
+              <rect width="340" height="220" fill="#faf5ff" rx="6"/>
+
+              <!-- Global pool clusters -->
+              <text x="170" y="18" text-anchor="middle" font-size="10" fill="#7c3aed" font-weight="600" font-family="Segoe UI,sans-serif">Support pool (all patients, embedded once)</text>
+
+              <ellipse cx="90" cy="80" rx="45" ry="35" fill="rgba(245,158,11,0.2)" stroke="#f59e0b" stroke-width="1.5"/>
+              <ellipse cx="170" cy="70" rx="48" ry="38" fill="rgba(16,185,129,0.2)" stroke="#10b981" stroke-width="1.5"/>
+              <ellipse cx="250" cy="85" rx="42" ry="32" fill="rgba(139,92,246,0.2)" stroke="#8b5cf6" stroke-width="1.5"/>
+              <ellipse cx="130" cy="130" rx="40" ry="30" fill="rgba(236,72,153,0.15)" stroke="#ec4899" stroke-width="1.5"/>
+              <ellipse cx="220" cy="125" rx="38" ry="28" fill="rgba(2,132,199,0.15)" stroke="#0284c7" stroke-width="1.5"/>
+
+              <text x="90" y="55" text-anchor="middle" font-size="8" fill="#b45309" font-family="Segoe UI,sans-serif">Cluster 1</text>
+              <text x="170" y="45" text-anchor="middle" font-size="8" fill="#047857" font-family="Segoe UI,sans-serif">Cluster 2</text>
+              <text x="250" y="60" text-anchor="middle" font-size="8" fill="#6d28d9" font-family="Segoe UI,sans-serif">Cluster 3</text>
+              <text x="130" y="108" text-anchor="middle" font-size="8" fill="#be185d" font-family="Segoe UI,sans-serif">Cluster 4</text>
+              <text x="220" y="103" text-anchor="middle" font-size="8" fill="#0369a1" font-family="Segoe UI,sans-serif">Cluster 5</text>
+
+              <!-- One-time clustering badge -->
+              <rect x="115" y="158" width="110" height="22" rx="4" fill="#7c3aed"/>
+              <text x="170" y="173" text-anchor="middle" font-size="9" fill="#fff" font-weight="600" font-family="Segoe UI,sans-serif">K-means once on pool</text>
+
+              <!-- Query picks from each cluster -->
+              <polygon points="170,195 172,200 177,200 173,203 175,208 170,205 165,208 167,203 163,200 168,200" fill="#dc2626"/>
+              <line x1="170" y1="195" x2="90" y2="95" stroke="#dc2626" stroke-width="1" stroke-dasharray="2 2" opacity="0.7"/>
+              <line x1="170" y1="195" x2="170" y2="95" stroke="#dc2626" stroke-width="1" stroke-dasharray="2 2" opacity="0.7"/>
+              <line x1="170" y1="195" x2="250" y2="100" stroke="#dc2626" stroke-width="1" stroke-dasharray="2 2" opacity="0.7"/>
+              <circle cx="90" cy="80" r="6" fill="#f59e0b" stroke="#fff" stroke-width="1.5"/>
+              <circle cx="170" cy="70" r="6" fill="#10b981" stroke="#fff" stroke-width="1.5"/>
+              <circle cx="250" cy="85" r="6" fill="#8b5cf6" stroke="#fff" stroke-width="1.5"/>
+            </svg>
+          </div>
+        </div>
+
+        <div class="compare-note">
+          <strong>Key difference:</strong> Query-conditioned diversity adapts clustering to each slice but may return redundant supports when the query lies in a dense embedding neighbourhood. Pool-level clustering amortises embedding and clustering over the full cohort, ensuring every major appearance mode in the pool can contribute—better suited to large whole-tumour support pools (Table 5.3: MedSigLIP pool cluster mean Dice 0.747).
+        </div>
+
+        <div class="usage-box">
+          <div class="usage-item wt">
+            <strong>Final pipeline — whole tumour</strong>
+            MedSigLIP embeddings + pool-level clustering on FLAIR (126 support patients, thousands of slices)
+          </div>
+          <div class="usage-item parts">
+            <strong>Final pipeline — sub-regions</strong>
+            ResNet-18 + query-conditioned diversity per structure × modality (10 pipelines on GLI)
+          </div>
+        </div>
+      </div>
+      <figcaption>
+        <strong>Figure 5.3 — Pool-level clustering versus query-conditioned diversity.</strong>
+        <span>Left: diversity is computed locally for each query from its nearest candidate set. Right: the support pool is clustered once globally; each query selects the closest exemplar within every cluster. The final system uses pool-level clustering for whole tumour and query-conditioned diversity for NETC, SNFH, and ET.</span>
+      </figcaption>
+    </figure>
+
+    <!-- ═══════════════════ FIGURE 5.7 ═══════════════════ -->
+    <figure class="fig-panel" id="fig-5-7">
+      <div class="diagram-body umap-fig">
+        <div class="fold-strip" aria-label="Fold assignment summary">
+          <div class="fold-chip support">
+            <span class="fold-id">Fold 0</span>
+            <span class="fold-n">126 pts</span>
+            <span class="fold-n">Support</span>
+          </div>
+          <div class="fold-chip query">
+            <span class="fold-id">Fold 1</span>
+            <span class="fold-n">125 pts</span>
+            <span class="fold-n">Query</span>
+          </div>
+          <div class="fold-chip query">
+            <span class="fold-id">Fold 2</span>
+            <span class="fold-n">125 pts</span>
+            <span class="fold-n">Query</span>
+          </div>
+          <div class="fold-chip query">
+            <span class="fold-id">Fold 3</span>
+            <span class="fold-n">125 pts</span>
+            <span class="fold-n">Query</span>
+          </div>
+          <div class="fold-chip unused">
+            <span class="fold-id">Fold 4</span>
+            <span class="fold-n">125 pts</span>
+          </div>
+          <div class="fold-chip unused">
+            <span class="fold-id">Fold 5</span>
+            <span class="fold-n">125 pts</span>
+          </div>
+          <div class="fold-chip unused">
+            <span class="fold-id">Fold 6</span>
+            <span class="fold-n">125 pts</span>
+          </div>
+          <div class="fold-chip unused">
+            <span class="fold-id">Fold 7</span>
+            <span class="fold-n">125 pts</span>
+          </div>
+          <div class="fold-chip unused">
+            <span class="fold-id">Fold 8</span>
+            <span class="fold-n">125 pts</span>
+          </div>
+          <div class="fold-chip unused">
+            <span class="fold-id">Fold 9</span>
+            <span class="fold-n">125 pts</span>
+          </div>
+        </div>
+
+        <svg viewBox="0 0 720 340" xmlns="http://www.w3.org/2000/svg" aria-label="UMAP fold assignment schematic">
+          <rect width="720" height="340" fill="#fafbfc" rx="8" stroke="#d8dee8"/>
+          <text x="360" y="28" text-anchor="middle" font-size="12" fill="#5c6573" font-family="Segoe UI, sans-serif">Case-level UMAP embedding — BraTS2023-GLI (N = 1,251 patients)</text>
+
+          <!-- abstract UMAP manifolds -->
+          <ellipse cx="180" cy="155" rx="95" ry="70" fill="none" stroke="#e2e8f0" stroke-width="1"/>
+          <ellipse cx="360" cy="140" rx="110" ry="80" fill="none" stroke="#e2e8f0" stroke-width="1"/>
+          <ellipse cx="530" cy="165" rx="90" ry="65" fill="none" stroke="#e2e8f0" stroke-width="1"/>
+          <ellipse cx="280" cy="230" rx="85" ry="55" fill="none" stroke="#e2e8f0" stroke-width="1"/>
+          <ellipse cx="480" cy="220" rx="75" ry="50" fill="none" stroke="#e2e8f0" stroke-width="1"/>
+
+          <!-- unused folds 4–9 (muted) -->
+          <g fill="#cbd5e1" opacity="0.9">
+            <circle cx="120" cy="120" r="3.5"/><circle cx="145" cy="135" r="3.5"/><circle cx="165" cy="110" r="3.5"/>
+            <circle cx="190" cy="145" r="3.5"/><circle cx="210" cy="125" r="3.5"/><circle cx="230" cy="160" r="3.5"/>
+            <circle cx="300" cy="105" r="3.5"/><circle cx="320" cy="130" r="3.5"/><circle cx="340" cy="115" r="3.5"/>
+            <circle cx="365" cy="155" r="3.5"/><circle cx="385" cy="125" r="3.5"/><circle cx="410" cy="140" r="3.5"/>
+            <circle cx="430" cy="110" r="3.5"/><circle cx="455" cy="135" r="3.5"/><circle cx="475" cy="120" r="3.5"/>
+            <circle cx="500" cy="150" r="3.5"/><circle cx="520" cy="130" r="3.5"/><circle cx="545" cy="165" r="3.5"/>
+            <circle cx="560" cy="145" r="3.5"/><circle cx="580" cy="125" r="3.5"/><circle cx="265" cy="215" r="3.5"/>
+            <circle cx="290" cy="240" r="3.5"/><circle cx="310" cy="225" r="3.5"/><circle cx="470" cy="210" r="3.5"/>
+            <circle cx="495" cy="235" r="3.5"/><circle cx="515" cy="220" r="3.5"/>
+          </g>
+
+          <!-- support — fold 0 -->
+          <g fill="#059669">
+            <circle cx="135" cy="148" r="5"/><circle cx="175" cy="132" r="5"/><circle cx="200" cy="168" r="5"/>
+            <circle cx="155" cy="175" r="5"/><circle cx="220" cy="142" r="5"/><circle cx="330" cy="148" r="5"/>
+            <circle cx="350" cy="168" r="5"/><circle cx="395" cy="132" r="5"/><circle cx="420" cy="155" r="5"/>
+            <circle cx="510" cy="158" r="5"/><circle cx="535" cy="138" r="5"/><circle cx="275" cy="248" r="5"/>
+            <circle cx="305" cy="218" r="5"/><circle cx="490" cy="228" r="5"/>
+          </g>
+
+          <!-- query — folds 1, 2, 3 -->
+          <g fill="#2563eb">
+            <circle cx="125" cy="165" r="5"/><circle cx="160" cy="118" r="5"/><circle cx="185" cy="152" r="5"/>
+            <circle cx="215" cy="172" r="5"/><circle cx="240" cy="135" r="5"/><circle cx="315" cy="122" r="5"/>
+            <circle cx="338" cy="142" r="5"/><circle cx="360" cy="165" r="5"/><circle cx="388" cy="118" r="5"/>
+            <circle cx="415" cy="172" r="5"/><circle cx="440" cy="128" r="5"/><circle cx="465" cy="148" r="5"/>
+            <circle cx="525" cy="172" r="5"/><circle cx="555" cy="152" r="5"/><circle cx="570" cy="132" r="5"/>
+            <circle cx="255" cy="232" r="5"/><circle cx="285" cy="205" r="5"/><circle cx="320" cy="252" r="5"/>
+            <circle cx="455" cy="218" r="5"/><circle cx="505" cy="242" r="5"/><circle cx="530" cy="210" r="5"/>
+          </g>
+
+          <!-- partition bracket: support -->
+          <rect x="48" y="288" width="120" height="32" rx="3" fill="#ecfdf5" stroke="#059669" stroke-width="1.25"/>
+          <text x="108" y="308" text-anchor="middle" font-size="10" font-weight="600" fill="#059669" font-family="Segoe UI,sans-serif">Support only</text>
+
+          <!-- partition bracket: query -->
+          <rect x="200" y="288" width="200" height="32" rx="3" fill="#eff6ff" stroke="#2563eb" stroke-width="1.25"/>
+          <text x="300" y="308" text-anchor="middle" font-size="10" font-weight="600" fill="#2563eb" font-family="Segoe UI,sans-serif">Query (evaluation)</text>
+
+          <!-- held out -->
+          <rect x="430" y="288" width="242" height="32" rx="3" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.25"/>
+          <text x="551" y="308" text-anchor="middle" font-size="10" fill="#64748b" font-family="Segoe UI,sans-serif">Folds 4–9 (not in reported run)</text>
+
+          <!-- disjoint arrow note -->
+          <line x1="168" y1="304" x2="200" y2="304" stroke="#64748b" stroke-width="1" stroke-dasharray="3 2"/>
+          <text x="184" y="298" text-anchor="middle" font-size="8" fill="#64748b" font-family="Segoe UI,sans-serif">∩ = ∅</text>
+        </svg>
+
+        <div class="umap-legend">
+          <span><i class="dot" style="background:#059669"></i> Fold 0 — support (126 patients, labels used for retrieval)</span>
+          <span><i class="dot" style="background:#2563eb"></i> Folds 1–3 — query (375 patients, labels for Dice only)</span>
+          <span><i class="dot" style="background:#cbd5e1"></i> Folds 4–9 — held out of reported evaluation</span>
+        </div>
+
+        <div class="umap-summary">
+          <strong>UMAP-guided partition:</strong> 1,251 GLI patients embedded in low-dimensional case feature space, clustered into 40 groups, then assigned to 10 folds so each fold spans cohort diversity.
+          Patient-level disjointness: no case appears in both support and query sets.
+        </div>
+      </div>
+      <figcaption>
+        <strong>Figure 5.7 — UMAP fold assignment: support fold versus query folds.</strong>
+        <span>Ten UMAP-guided folds on BraTS2023-GLI. Fold 0 supplies labelled support patients only (126); folds 1–3 supply query patients for scoring (375 total). Query annotations are never used to build support pools or select exemplars.</span>
+      </figcaption>
+    </figure>
+  </div>
+</body>
+</html>

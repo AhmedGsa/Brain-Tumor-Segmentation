@@ -1,0 +1,486 @@
+CHAPTER 5
+EXPERIMENTS, RESULTS, AND DISCUSSION
+
+
+5.1 Introduction
+
+This chapter is the empirical core of the thesis. It explains how the proposed few-shot glioma segmentation system was developed through a sequence of controlled studies, how design choices and hyperparameters were determined, and how the final configuration was validated on a large held-out patient cohort from the BraTS 2023 Glioma (GLI) challenge training data.
+
+The presentation follows the order of the research work itself:
+
+  (1) Development studies (Section 5.3) — comparative experiments on a smaller development cohort, examining support-selection strategies, embedding models, and multimodal routing. These studies motivated the architecture described in Chapter 4.
+
+  (2) Hyperparameter and fusion calibration (Section 5.4) — how numerical settings (support set size, diversity parameters, similarity thresholds, and per-sequence fusion weights) were fixed before the definitive evaluation.
+
+  (3) Final pipeline evaluation (Sections 5.5–5.6) — the full experimental protocol on BraTS2023-GLI with UMAP-guided folds, including preprocessing, inference, and reporting of quantitative and qualitative results.
+
+Section 5.2 summarises infrastructure, datasets, and metrics common to all stages. Section 5.7 discusses findings in depth; Section 5.8 concludes the chapter.
+
+Throughout, Dice scores are computed against expert voxel annotations where ground truth is available. Reported figures use the GLI training annotations on the query fold patients described in Section 5.5; they are not official BraTS challenge test-set results on hidden labels.
+
+
+5.2 Common Experimental Infrastructure
+
+
+5.2.1 Model and adaptation strategy
+
+All experiments use the same frozen UniVerSeg model distributed for universal few-shot segmentation. No fine-tuning or adapter training was performed on BraTS 2021 or GLI data in this thesis. Adaptation to glioma segmentation is achieved entirely at inference time by constructing support pools, retrieving informative exemplars for each query slice, routing MRI sequences according to the target structure, and fusing multimodal predictions where appropriate.
+
+Implementations were developed in Python with standard deep-learning and medical-imaging libraries. Long-running evaluations were executed with incremental saving of intermediate results so that multi-hour jobs could be resumed after interruption.
+
+
+5.2.2 Development cohort versus final GLI cohort
+
+Two data regimes structure this chapter.
+
+The development regime uses a fixed subset of approximately twenty-four support patients and eighteen query patients from a BraTS 2021–style multimodal archive. Axial slices were preprocessed once per MRI sequence. This regime allowed rapid comparison of retrieval strategies and fusion rules without processing the full GLI corpus.
+
+The final evaluation regime uses the ASNR-MICCAI BraTS2023-GLI training set: 1,251 patients with native T1, post-contrast T1, T2, T2-FLAIR, and expert labels in the Adult Glioma scheme. Patients were partitioned into ten folds using a UMAP-guided procedure so that each fold spans the diversity of a low-dimensional embedding of case-level features. The reported thesis results assign one fold exclusively to support (126 patients) and three folds to query (375 patients), with strict disjointness at the patient level.
+
+Table 5.1 contrasts the two regimes.
+
+Table 5.1 — Development versus final evaluation data regimes
+
+  Aspect              | Development cohort          | Final evaluation (GLI)
+  --------------------|-----------------------------|----------------------------------
+  Approximate size    | ~24 support, ~18 query      | 126 support, 375 query
+  Data source         | BraTS 2021–style archive    | BraTS2023-GLI training volumes
+  Primary role        | Method comparison, tuning   | Thesis performance report
+  Fold design         | Fixed patient lists         | UMAP-guided folds 0 vs 1–3
+
+
+5.2.3 Cosine similarity for support retrieval
+
+Support selection ranks candidate slices by cosine similarity between a query representation and each support representation. The same formula is used throughout the project; only the definition of the feature vector changes (flattened intensities versus neural embeddings).
+
+Given a query vector q and a support vector s in R^d, cosine similarity is
+
+  sim(q, s) = (q · s) / (||q||_2  ||s||_2)
+
+where q · s denotes the inner product and ||·||_2 the Euclidean (L2) norm. The score lies in [-1, 1] and measures the angle between the two vectors: sim = 1 indicates identical direction, sim = 0 orthogonality, and sim = -1 opposite direction. Supports are sorted in descending order of sim; the highest-scoring candidates enter the diversity and tumour-balance rules described in Section 5.3.
+
+Two instantiations appear in this thesis:
+
+  (1) Intensity-based retrieval (Section 5.3.2). The query slice and each support slice are reshaped into vectors of length d = H × W containing preprocessed pixel intensities. Cosine similarity is computed directly on these raw vectors without additional normalisation beyond the formula above.
+
+  (2) Embedding-based retrieval (Sections 5.3.3–5.3.5). Each slice is passed through an encoder (ResNet-18 or MedSigLIP) to obtain a descriptor vector. Before ranking, descriptors are L2-normalised to unit length:
+
+  q_hat = q / ||q||_2 ,    s_hat = s / ||s||_2
+
+  so that sim(q, s) = q_hat · s_hat
+
+  Equivalently, ranking by cosine similarity among normalised embeddings is implemented as a matrix–vector product between the normalised support pool and the normalised query embedding. This is the form used in the GLI evaluation pipeline for whole-tumour and sub-region retrieval.
+
+An optional dissimilarity filter rejects candidates whose similarity falls below a threshold. When a maximum cosine distance delta is set, candidates must satisfy sim(q, s) >= 1 - delta. In the final GLI configuration, delta corresponds to requiring sim >= 0.98, removing gross mismatches while retaining typical matches.
+
+
+5.2.4 Metrics and evaluation protocol
+
+The primary metric is the Dice similarity coefficient. For each query patient, slice-level predictions are binarised at a fixed threshold of 0.5 applied to continuous model outputs. Dice is computed between the binarised prediction and the reference mask on each retained axial slice, aggregated into a per-patient score, and averaged over the query cohort to obtain mean Dice.
+
+For whole tumour, reference masks treat any tumour label as positive. For sub-regions, reference masks correspond to non-enhancing tumour core (NETC), surrounding FLAIR hyperintensity (SNFH), and enhancing tumour (ET) under the Adult Glioma label scheme. When a sub-region is absent on all retained slices for a patient, Dice may be undefined; such cases are excluded from cohort means.
+
+Wall-clock runtime was recorded in several development comparisons to justify computational trade-offs, especially when using medical-domain embeddings.
+
+
+5.2.5 nnU-Net as supervised baseline
+
+The proposed few-shot pipeline is evaluated against a fully supervised nnU-Net model, which serves as the reference baseline for comparison. nnU-Net represents the standard paradigm on BraTS: task-specific weights are learned from large annotated training sets, and at inference time no support set is required—only the query volume is processed.
+
+For this thesis, a pretrained nnU-Net model was run in inference mode on the same BraTS2023-GLI data as the few-shot system. Predictions were generated for the query patients in the UMAP evaluation split (folds 1–3, 375 patients), using the same expert segmentations as ground truth. Dice was computed with the same binarisation threshold (0.5) and the same structure definitions (whole tumour, NETC, SNFH, ET), so that differences in score reflect differences between segmentation approaches rather than differences in evaluation protocol.
+
+The role of nnU-Net in this chapter is therefore strictly comparative: it answers whether the few-shot UniVerSeg pipeline, which uses no gradient updates on GLI query patients and relies on a small labelled support fold, achieves overlap with expert labels that is competitive with a strong supervised baseline on the same cohort. Section 5.6 reports both sets of results side by side.
+
+
+5.3 Development Studies Toward the Final Pipeline
+
+This section reconstructs the experimental path that led to the final system. Each subsection describes a family of approaches, the hypothesis under test, and the conclusion that informed later design.
+
+
+5.3.1 Fixed-support baselines
+
+The earliest experiments used a small, predetermined set of support patients with slices chosen at fixed positions along the volume (for example, at quartiles of the cranio-caudal axis), without similarity-based retrieval. Supports were the same for every query slice regardless of appearance.
+
+These baselines established that UniVerSeg can produce plausible tumour delineations when labelled exemplars are reasonable, but that performance depended strongly on which patients and slices were included. That sensitivity motivated treating support selection as a primary experimental variable rather than a hand-tuned constant.
+
+For sub-regions, analogous setups used separate support annotations for necrosis, oedema, and enhancing tissue, still without per-query retrieval. Later comparisons on the same patient lists showed substantial gains once embedding-based selection was introduced.
+
+
+5.3.2 Intensity-based cosine similarity
+
+A natural next step ranked support slices using the cosine similarity defined in Section 5.2.3, applied to flattened intensity vectors of the query and each candidate image. Optional rules discarded candidates that were too dissimilar, required a minimum fraction of selected supports to show tumour on the reference mask, and allowed appending one or two previously segmented slices from the same patient as additional supports.
+
+Intensity-based matching is computationally inexpensive but fragile. Scanner bias, bias-field variation, and skull-tissue intensity patterns dominate the metric. Tumour-balance rules improved stability, yet retrieval still favoured anatomically similar normal brain when the target lesion was small or occupied few pixels. In the controlled whole-tumour comparison (Table 5.3), basic intensity cosine ranking reached mean Dice 0.246, the lowest among all tested strategies.
+
+
+5.3.3 Embedding-based retrieval and query-conditioned diversity
+
+Replacing raw intensities with descriptors from a ResNet-18 network pretrained on natural images (global pooling, L2-normalised features, ranked by the embedding cosine similarity of Section 5.2.3) yielded more stable support sets. Two variants were studied:
+
+  • Embedding ranking alone — the top-ranked supports are passed to the segmenter.
+
+  • Embedding with query-conditioned diversity — among the most similar candidates, a clustering step partitions embeddings into groups; the best match to the query is retained from each group, then tumour-balance rules are applied to the final support set.
+
+The diversity procedure, applied per query slice, works as follows. First, the query and all supports in the task-specific pool are embedded. Supports are ranked by cosine similarity. A tumour-balanced candidate list of fixed cardinality (on the order of one hundred slices) is formed from the top of the ranking. Candidate embeddings are standardised and clustered; from each cluster, the candidate most similar to the query is kept. If too few exemplars remain, the list is filled from the ranking. For sub-region tasks, an additional rule requires that most final supports actually contain the target structure on their annotation, so the few-shot prompt is not dominated by empty masks.
+
+Query-conditioned diversity became the default for all sub-region experiments because it combines relevance to the current slice with spread across appearance modes, reducing redundancy among near-duplicate supports from the same patient. On whole tumour, the same ResNet query-conditioned strategy reached mean Dice 0.730 in Table 5.3, matching image-space diversity but below pool-level clustering with medical embeddings.
+
+
+5.3.4 Pool-level clustering for large support pools
+
+An alternative diversity strategy clusters the entire support pool once in embedding space before processing queries. At test time, the most similar support within each cluster is selected (subject to the same tumour-presence and similarity filters). Diversity is therefore defined globally across the training cohort: every major appearance mode in the pool can contribute one exemplar, while the query still determines which exemplar represents each mode.
+
+For whole-tumour segmentation, where the support pool contains thousands of slices from more than one hundred patients, pool-level clustering proved more stable than query-conditioned diversity among nearest neighbours alone. The latter can return many near-duplicates when the query lies in a dense region of embedding space. Pool-level clustering was therefore paired with medical-domain embeddings for whole tumour in the final design. Quantitative evidence appears in Section 5.3.5 and Table 5.3.
+
+
+5.3.5 Head-to-head comparison of whole-tumour support-selection strategies
+
+To compare retrieval strategies under controlled conditions, eight whole-tumour variants were evaluated on an identical development setup: the same twenty-four support patients, the same twenty-two query patients, the same FLAIR slice preprocessing, the same support-set size and tumour-balance rules, and the same frozen UniVerSeg model. Only the support-selection logic differed between runs. Per-patient volume Dice was averaged over eighteen BraTS query cases with available whole-tumour annotations; four medulloblastoma cases in the query list lacked glioma-style labels and were excluded from scoring. Binarisation used threshold 0.5 throughout.
+
+The compared strategies span the design space introduced in Sections 5.3.1–5.3.4:
+
+  (1) Basic intensity cosine — top-ranked support slices by flattened pixel cosine similarity, without diversity clustering.
+
+  (2) Intensity cosine with distance filtering — the same intensity metric, augmented with a maximum dissimilarity cutoff and a minimum support count before inference.
+
+  (3) Image-space diversity — k-means clustering on the top-ranked candidate slices in intensity space, retaining one representative per cluster.
+
+  (4) Embedding ranking — ResNet-18 cosine similarity in embedding space, without diversity.
+
+  (5) Embedding with query-conditioned diversity — ResNet embeddings with per-query k-means on the top candidate set (the strategy retained for sub-regions).
+
+  (6) ResNet pool-level clustering — the entire support pool embedded once with ResNet-18 and clustered globally; at each query slice, the most similar exemplar per cluster is selected.
+
+  (7) MedSigLIP pool-level clustering — the same pool-level procedure using medical vision–language embeddings instead of ResNet.
+
+  (8) Case-level retrieval — coarse patient-level matching by volume embedding, followed by slice-level intensity cosine selection within the chosen cases.
+
+Table 5.3 summarises cohort-level performance and wall-clock runtime on the shared hardware used for development. MedSigLIP pool-level clustering achieved the highest mean Dice (0.747), followed closely by ResNet pool-level clustering (0.737). Image-space diversity and embedding-based query-conditioned diversity reached similar means (0.730) but differed sharply in cost: image-space diversity required roughly nine times longer than MedSigLIP pool clustering because embeddings were not amortised across the pool and clustering ran in pixel space on large candidate sets. Basic intensity cosine ranking without diversity performed worst (mean Dice 0.246), confirming that raw intensity matching alone is insufficient even when tumour-balance rules are applied. Case-level retrieval showed the largest spread (standard deviation 0.257, minimum 0.006), including near-complete failure on at least one query when coarse patient matching misaligned support and query appearance.
+
+MedSigLIP pool-level clustering was therefore selected for whole-tumour segmentation in the final GLI pipeline: it combines the best mean overlap on the development cohort with runtime comparable to ResNet pool clustering and far below query-conditioned alternatives. For sub-regions, where the same pool-level procedure must be repeated across four MRI sequences and three structures, ResNet embeddings with query-conditioned diversity remained preferable on accuracy–cost grounds (Section 5.4.4).
+
+Table 5.3 — Whole-tumour support-selection strategies on the development cohort (N = 18 BraTS query patients with ground truth)
+
+  Strategy                      | Similarity space      | Diversity              | Mean Dice | Std   | Median | Min   | Max   | Runtime (s)
+  ------------------------------|-----------------------|------------------------|-----------|-------|--------|-------|-------|------------
+  MedSigLIP pool clustering     | Medical embedding     | Pool-level k-means     | 0.747     | 0.142 | 0.790  | 0.412 | 0.908 | 162
+  ResNet pool clustering        | ResNet-18 embedding   | Pool-level k-means     | 0.737     | 0.138 | 0.769  | 0.451 | 0.908 | 111
+  Image-space diversity         | Intensity cosine      | Query k-means          | 0.730     | 0.162 | 0.804  | 0.287 | 0.917 | 1,493
+  ResNet query-conditioned div. | ResNet-18 embedding   | Query k-means          | 0.730     | 0.153 | 0.792  | 0.371 | 0.898 | 496
+  Intensity + distance filter   | Intensity cosine      | None                   | 0.642     | 0.203 | 0.724  | 0.130 | 0.869 | 103
+  ResNet embedding ranking      | ResNet-18 embedding   | None                   | 0.591     | 0.169 | 0.615  | 0.184 | 0.790 | 76
+  Case-level retrieval          | Intensity cosine      | Patient pre-filter     | 0.560     | 0.257 | 0.623  | 0.006 | 0.854 | 66
+  Basic intensity cosine        | Intensity cosine      | None                   | 0.246     | 0.143 | 0.261  | 0.006 | 0.483 | 151
+
+
+5.3.6 Single-sequence routing versus full multimodal inference
+
+Before fusing sequences, the project evaluated assigning one preferred MRI contrast per sub-region, reflecting radiological practice:
+
+  • Non-enhancing tumour core — post-contrast T1 and T2, where necrotic and non-enhancing tissue is best seen.
+
+  • Oedema — FLAIR, where hyperintense signal in surrounding tissue is conspicuous.
+
+  • Enhancing tumour — post-contrast T1, where active enhancement is visible.
+
+On the development cohort, several strategies were compared under identical support and query patient lists: using FLAIR alone for all structures; using the preferred sequence per structure without diversity-based retrieval; using the preferred sequence with query-conditioned diversity; and fusing all sequences with tuned weights. The preferred single-sequence baselines reached mean Dice of 0.29 for NETC on post-contrast T1, 0.523 for SNFH on FLAIR, and 0.391 for ET on post-contrast T1 (Table 5.5).
+
+Query-conditioned diversity with per-structure sequence routing already outperformed using FLAIR alone for every structure. Tuned multimodal fusion further improved NETC and ET over the best single sequence alone; for SNFH, fusion weights concentrated on FLAIR and matched the single-modality baseline closely. The final GLI pipeline segments all four sequences independently for each sub-region, then combines them with the weights in Table 5.5.
+
+
+5.3.7 Grid search for multimodal fusion weights
+
+After fixing the few-shot inference procedure per sequence, the project calibrated how much each MRI contrast should contribute to the fused prediction for each sub-region.
+
+For each structure (NETC, SNFH, ET), probability maps were produced on the development query patients for native T1, T2, FLAIR, and post-contrast T1 independently, using the same retrieval and segmentation pipeline. Fusion weights were searched on a discrete grid: non-negative weights summing to one, in steps of 0.1, evaluating hundreds of combinations per structure. For each weight vector, slice-level maps were combined linearly, clipped to a valid probability range, and scored against expert annotations.
+
+The reference baseline for each structure was the radiologically preferred single MRI sequence run alone with the same embed-diverse retrieval pipeline—not uniform weighting across all four sequences. On the development cohort, these single-modality baselines were: post-contrast T1 for NETC (mean Dice 0.290), FLAIR for SNFH (mean Dice 0.523), and post-contrast T1 for ET (mean Dice 0.391). Grid search sought weight combinations that exceeded these baselines by combining complementary contrasts.
+
+This search is independent of training the segmenter; it calibrates contrast contribution after few-shot behaviour is fixed.
+
+The optimal weights selected on the development cohort were:
+
+  NETC:  native T1 — 0.10; T2 — 0.30; FLAIR — 0.10; post-contrast T1 — 0.50
+
+  SNFH:  native T1 — 0.10; T2 — 0.20; FLAIR — 0.70; post-contrast T1 — 0.00
+
+  ET:    native T1 — 0.10; T2 — 0.00; FLAIR — 0.30; post-contrast T1 — 0.60
+
+Post-contrast T1 dominates structures that enhance; FLAIR dominates oedema; T2 contributes to necrotic core but was assigned zero weight for enhancing tumour in the optimum. Tuned fusion outperformed the single-modality baseline for NETC and ET; for SNFH, the optimum retained most weight on FLAIR, consistent with the single-sequence baseline already being strong on that structure. Table 5.5 summarises baselines and selected weights.
+
+
+5.3.8 Sigmoid threshold calibration
+
+UniVerSeg outputs continuous logits that are converted to probabilities in [0, 1] through the sigmoid function. Binary masks for Dice evaluation therefore depend on a probability cutoff. Although 0.5 is the conventional default, this value was validated empirically on the development cohort rather than assumed.
+
+The calibration separates inference from binarisation. Segmentation was executed once on the development query patients using the early intensity-based cosine-support pipeline: for each query slice, supports were ranked by flattened intensity cosine similarity, tumour-balance rules were applied, and the frozen segmenter produced a continuous probability map per slice. These maps were stored without applying a fixed cutoff.
+
+A sweep over candidate thresholds from 0.25 to 0.70 in steps of 0.05 then re-binarised the same stored predictions post hoc and recomputed cohort mean Dice against expert annotations. No additional forward passes through the segmenter were required. Per-patient Dice was also tracked across thresholds to verify that the cohort mean was not dominated by isolated outliers.
+
+Table 5.4 summarises the sweep. Mean Dice rose steadily from 0.25 to 0.50, peaked at threshold 0.50 (mean Dice 0.573 on the development query set), and declined for higher cutoffs as predictions became increasingly conservative. The optimum at 0.50 differs only marginally from adjacent values (0.573 at 0.50 versus 0.573 at 0.45), indicating a broad plateau rather than a sharp peak. Threshold 0.50 was therefore retained for all subsequent development experiments and for the final GLI evaluation, combining empirical support from this sweep with the standard interpretation of sigmoid outputs as a balanced class decision.
+
+Table 5.4 — Mean Dice on the development query cohort versus sigmoid binarisation threshold
+
+  Threshold | Mean Dice
+  ----------|----------
+  0.25      | 0.528
+  0.30      | 0.546
+  0.35      | 0.559
+  0.40      | 0.568
+  0.45      | 0.573
+  0.50      | 0.573
+  0.55      | 0.569
+  0.60      | 0.563
+  0.65      | 0.552
+  0.70      | 0.540
+
+
+5.3.9 Summary of the development trajectory
+
+Table 5.2 summarises the experimental lineage and the role of each stage in the final pipeline.
+
+Table 5.2 — Development studies and outcome for the final system
+
+  Stage | Experimental focus                         | Outcome for final pipeline
+  ------|--------------------------------------------|-----------------------------
+  1     | Fixed support, fixed slice positions       | Replaced by retrieval
+  2     | Intensity cosine similarity                | Replaced by embeddings (Table 5.3)
+  3     | ResNet + query-conditioned diversity       | Sub-regions (all sequences)
+  4     | Pool-level clustering                      | Whole tumour
+  5     | Head-to-head whole-tumour comparison       | MedSigLIP pool cluster (Table 5.3)
+  6     | One sequence per structure                 | Superseded by fusion
+  7     | Fusion weight grid search                  | Weights fixed (Table 5.5)
+  8     | Sigmoid threshold sweep                    | Fixed at 0.5 (Table 5.4)
+  9     | Full GLI evaluation with UMAP folds        | Reported thesis results
+
+
+5.4 Selection of Hyperparameters and Final Design Choices
+
+After the development programme, a single configuration was frozen for large-scale GLI evaluation. This section explains how each parameter group was chosen.
+
+
+5.4.1 Support set size and diversity
+
+Thirty support slices per query forward pass were used throughout. This value balances the segmenter’s expected prompt size, GPU memory, and stability observed on the development cohort; informal variation suggested higher variance below twenty and diminishing returns above thirty.
+
+One hundred candidates entered the diversity clustering step before reducing to thirty final supports. The candidate pool must be substantially larger than the final set so that clustering can enforce spread.
+
+Clustering used k-means with fixed random seed and multiple initialisations for reproducibility. For query-conditioned diversity, the number of clusters equals the number of final supports (capped by candidate count). For pool-level clustering, the number of clusters equals the candidate cap applied to the whole pool.
+
+Candidates whose embedding similarity to the query fell below a high threshold were excluded when the filter was active (Section 5.2.3; equivalent to requiring sim >= 0.98), removing gross mismatches without excluding typical matches.
+
+At least ten supports were required after clustering; shortfalls were filled from the similarity ranking.
+
+At least eighty percent of the thirty supports had to show tumour on the task-relevant annotation, with a minimum absolute tumour area on the two-dimensional mask, so that few-shot prompts were not dominated by empty slices. For sub-regions, the same proportion was enforced on the structure-specific annotation after cluster selection.
+
+
+5.4.2 Binarisation threshold and slice inclusion
+
+The sigmoid threshold was fixed at 0.5 following the development sweep described in Section 5.3.8 and Table 5.4. That value maximised mean Dice on the development query cohort and lies on a broad performance plateau, so small deviations from 0.5 would not materially change reported scores. The same threshold was applied consistently for Dice computation, visualisation, and nnU-Net baseline comparison on GLI.
+
+Slices with fewer than ten percent non-zero image voxels were excluded during volume-to-slice conversion. Using previously predicted slices from the same patient as extra supports was disabled in the final evaluation to keep inference strictly cross-patient few-shot.
+
+
+5.4.3 Fusion weights
+
+Table 5.5 reproduces the weights from Section 5.3.7, together with the single-modality baselines against which grid search was evaluated. Weights were selected on the development cohort and applied to GLI without re-searching on query folds 1–3, so that GLI query patients are not used twice (once for tuning, once for reporting). Methodologically, an inner validation fold on GLI would be required to tune weights directly on GLI; the thesis treats development tuning as prior knowledge transferred to GLI.
+
+Table 5.5 — Multimodal fusion calibration on the development cohort (fusion weights sum to 1 per structure)
+
+  Structure | Single-modality baseline      | Baseline Dice | Native T1 | T2   | FLAIR | Post-contrast T1
+  ----------|-------------------------------|---------------|-----------|------|-------|------------------
+  NETC      | Post-contrast T1 alone        | 0.290         | 0.10      | 0.30 | 0.10  | 0.50
+  SNFH      | FLAIR alone                   | 0.523         | 0.10      | 0.20 | 0.70  | 0.00
+  ET        | Post-contrast T1 alone        | 0.391         | 0.10      | 0.00 | 0.30  | 0.60
+
+
+5.4.4 Final assignment of embeddings and sequences
+
+Whole tumour: T2-FLAIR as input; medical vision–language embeddings at 448×448 resolution; pool-level clustering over all support slices from the support fold (selected in Table 5.3).
+
+Sub-regions: each MRI sequence processed separately with ResNet-18 descriptors at 224×224; query-conditioned diversity per structure and per sequence; linear fusion with Table 5.5.
+
+This asymmetric design is the principal architectural conclusion of the development programme.
+
+
+5.5 Final Evaluation Protocol on BraTS2023-GLI
+
+This section describes the definitive experimental setup used to produce the thesis results, at a level of detail sufficient for independent replication of the scientific protocol.
+
+
+5.5.1 Rationale for UMAP-guided folds
+
+The GLI cohort aggregates patients from many institutions. Random splits can place similar cases in both support and query when site effects dominate, inflating performance estimates. The UMAP-guided partition assigns patients to ten folds such that each fold samples the breadth of a case-level embedding space: cases are embedded in low dimension, clustered into groups, and groups are distributed across folds.
+
+For few-shot evaluation, one fold supplies labelled support patients only; query patients are drawn from other folds. The thesis configuration uses fold 0 for support (126 patients) and folds 1, 2, and 3 for query (375 patients). No patient appears in both sets. Query annotations are used only for scoring, never for constructing supports or selecting exemplars.
+
+
+5.5.2 Volume preprocessing and label semantics
+
+Each patient volume is read in NIfTI format with GLI naming for native T1, post-contrast T1, T2, T2-FLAIR, and expert segmentation. Axial slices are extracted when the image slab contains sufficient foreground; intensities are normalised per slice and resampled to a common in-plane resolution of 128×128 pixels.
+
+Whole-tumour reference masks mark any tumour label as positive. Structure-specific references follow the Adult Glioma scheme: label 1 for NETC, label 2 for SNFH, label 3 for enhancing tumour, and label 4 for resection cavity.
+
+All support and query patients in the evaluation folds undergo this preprocessing for each MRI sequence.
+
+
+5.5.3 Whole-tumour inference
+
+A support pool is built from all retained FLAIR slices and whole-tumour annotations from the 126 support patients—typically thousands of labelled slices.
+
+The pool is embedded once with the medical vision–language model. Embeddings are clustered into a fixed number of groups spanning the pool. This clustering is amortised across all query patients.
+
+For each query patient and each retained FLAIR slice:
+
+  1. The query slice is embedded.
+
+  2. All pool slices are ranked by cosine similarity in embedding space.
+
+  3. Pool-level cluster selection chooses one high-similarity exemplar per cluster, subject to tumour-presence and similarity filters.
+
+  4. The frozen segmenter receives the query image and the selected labelled supports, and outputs a two-dimensional probability map.
+
+Maps are stacked along the slice axis to form a volume-level prediction. Dice is computed against the expert whole-tumour reference on that patient.
+
+This branch uses one sequence and one segmentation task per patient. It is substantially faster per case than the sub-region branch because it avoids repeating retrieval and inference for multiple structures and sequences.
+
+
+5.5.4 Sub-region inference and multimodal fusion
+
+For each sub-region (NETC, SNFH, ET) and each MRI sequence that receives non-zero fusion weight, a separate support pool is built from support-fold patients using structure-specific annotations on that sequence. ResNet embeddings and query-conditioned diversity select supports independently for every query slice. The segmenter produces a probability map per slice; maps are assembled into volumes.
+
+Active pipelines number ten in total: four sequences for NETC; three for SNFH (post-contrast T1 weight zero); three for ET (T2 weight zero). Each of 375 query patients therefore requires many more forward passes than whole-tumour segmentation alone, which explains multi-hour total runtime on GPU hardware.
+
+Fusion combines sequence-specific volume predictions for a given structure. Only slices present across all contributing sequences after alignment are fused. At each location, the fused probability is the weighted sum of sequence-specific probabilities using Table 5.5, followed by clipping to the unit interval. Dice is computed against the aligned expert structure mask.
+
+
+5.5.6 nnU-Net baseline inference
+
+The supervised baseline follows the same patient split as the few-shot evaluation: only query patients from folds 1–3 are scored; support-fold patients are not used as queries. nnU-Net receives the multimodal GLI volumes in the format expected by the trained model and produces volumetric segmentations. These outputs are mapped to the same structure labels as the few-shot pipeline (whole tumour, NETC, SNFH, ET) so that Dice can be computed on identical reference annotations.
+
+Because nnU-Net operates in three dimensions on full volumes whereas the proposed system processes two-dimensional slices, the comparison is not a controlled ablation of a single architectural choice; it contrasts two established paradigms—supervised volumetric segmentation versus few-shot slice-wise segmentation with engineered support selection. Keeping the query set, reference annotations, and Dice definition aligned ensures that the comparison remains fair at the level of cohort-level performance.
+
+
+5.5.7 Reliability of the large-scale run
+
+Long runs were executed with saving of predictions and per-patient Dice after each case, so that interruptions did not require restarting from the beginning. Before accepting results, sanity checks confirmed that all query patients had fused outputs for each structure.
+
+
+5.6 Results of the Final GLI Evaluation
+
+
+5.6.1 Primary quantitative results
+
+Table 5.6 reports mean Dice on 375 query patients from folds 1–3, with expert GLI training annotations as reference and binarisation at 0.5.
+
+Table 5.6 — Final mean Dice on BraTS2023-GLI query patients (N = 375)
+
+  Task                         | Mean Dice | Approach
+  -----------------------------|-----------|------------------------------------------
+  Whole tumour                 | 0.747     | FLAIR; medical embeddings; pool clustering
+  NETC (non-enhancing core)    | 0.361     | ResNet diversity; multimodal fusion
+  SNFH (oedema)                | 0.521     | ResNet diversity; multimodal fusion
+  ET (enhancing tumour)        | 0.565     | ResNet diversity; multimodal fusion
+
+Whole-tumour segmentation achieves the highest overlap. A mean Dice of approximately 0.75 indicates that, under a strict patient hold-out and without training on query patients, medical embeddings, pool-level diversity, and FLAIR contrast capture most of the tumour bulk visible on that sequence for the majority of cases.
+
+Sub-region scores are lower and ordered by imaging difficulty: enhancing tumour (0.57) and oedema (0.52) exceed non-enhancing core (0.36). Enhancing tissue and oedema tend to form larger, more contiguous regions on contrasts emphasised in the fusion weights. Non-enhancing core is often small, heterogeneous, and poorly separated from surrounding abnormal signal on individual slices, which makes few-shot prompting harder even after multimodal fusion.
+
+These figures describe internal validation on training data with a fixed support fold. They estimate performance on patients drawn from the same broad distribution as the training corpus but not used as support; they do not constitute official challenge test-set results.
+
+
+5.6.2 Comparison with the nnU-Net baseline
+
+Table 5.7 places the few-shot pipeline alongside nnU-Net on the same 375 query patients and the same expert references.
+
+Table 5.7 — Mean Dice on GLI query patients: proposed few-shot pipeline vs nnU-Net baseline (N = 375)
+
+  Task                         | Few-shot (proposed) | nnU-Net (supervised baseline)
+  -----------------------------|---------------------|------------------------------
+  Whole tumour                 | 0.747               | [INSERT]
+  NETC (non-enhancing core)    | 0.361               | [INSERT]
+  SNFH (oedema)                | 0.521               | [INSERT]
+  ET (enhancing tumour)        | 0.565               | [INSERT]
+
+Interpreting this table requires keeping both paradigms in mind. nnU-Net benefits from volumetric context and from weights learned on large supervised corpora; the few-shot system uses a frozen universal segmenter and adapts only through support retrieval and multimodal fusion, without training on the query fold. A smaller gap on whole tumour suggests that support engineering and medical embeddings capture much of the bulk tumour signal visible on FLAIR. Larger gaps on sub-regions would indicate where supervised volumetric training still holds an advantage; a narrow gap would support the thesis claim that inference-time adaptation can approach supervised performance without retraining on GLI.
+
+
+5.6.3 Distribution and spread of performance
+
+Mean Dice summarises the cohort but hides patient-level variation. Per-patient scores should be visualised as histograms or box plots: whole-tumour Dice typically concentrates at moderate to high values with a tail of difficult multifocal or partially visible cases; necrosis often shows the widest spread, including cases with very low overlap when the core is thin or reference annotation is sparse on retained slices. Reporting median Dice alongside the mean is recommended for a complete picture.
+
+Development-cohort trends largely carry over to GLI: whole-tumour performance remains highest; fusion beats any single sequence for sub-regions; necrosis remains the limiting structure.
+
+
+5.7 Discussion
+
+
+5.7.1 Interpretation of the GLI results
+
+The final evaluation on 375 held-out GLI patients reveals a clear performance gap between whole-tumour segmentation and sub-region segmentation. Mean Dice reaches 0.747 for whole tumour but falls to 0.361 for non-enhancing core (NETC), 0.521 for oedema (SNFH), and 0.565 for enhancing tumour (ET). This ordering is consistent with both the development studies and the design of the final pipeline, and it reflects differences in imaging appearance, target size, and how multimodal information is used—not a failure of the evaluation protocol itself.
+
+Whole tumour benefits from a comparatively favourable experimental setup. The final system uses a single MRI contrast (T2-FLAIR), medical-domain embeddings, and pool-level clustering over a large support pool from 126 patients. FLAIR is the sequence on which bulk tumour and surrounding oedema are most conspicuous; delineating “any tumour” on this contrast aligns with radiological practice and with what the support pool can illustrate through labelled exemplars. Because only one sequence and one segmentation pass are required per patient, the whole-tumour branch is also the most stable computationally: embeddings are computed once for the pool, retrieval is amortised, and the segmenter always sees FLAIR inputs matched to FLAIR supports. Under a strict patient hold-out, a mean Dice near 0.75 suggests that inference-time support selection and diversity, without any gradient update on query patients, can capture most of the tumour bulk visible on FLAIR for the majority of cases in this cohort.
+
+Sub-region scores are lower despite a more elaborate multimodal strategy. NETC, SNFH, and ET are defined by distinct signal patterns on different MRI contrasts: necrotic and non-enhancing tissue on post-contrast T1 and T2, oedema on FLAIR, enhancing tissue on post-contrast T1. A radiologist integrating these structures does not read each sequence in isolation; contrast information is combined mentally within a three-dimensional mental model of the lesion. The proposed pipeline approximates this only indirectly. For each sub-region, UniVerSeg is run separately on each MRI sequence with its own support pool and retrieval step; probability maps are merged afterwards through weighted linear fusion (Table 5.5). Development experiments confirmed that no single sequence is sufficient for all structures—post-contrast T1 alone reached mean Dice of only 0.29 for NETC and 0.39 for ET, while FLAIR alone reached 0.52 for SNFH—and that tuned fusion improves NETC and ET over those single-sequence baselines. Nevertheless, post-hoc fusion of independently segmented maps is not equivalent to a model that reasons over all contrasts jointly at inference time. Disagreement between sequences, partial volume effects on individual slices, and structures visible on one contrast but not another are resolved only at the fusion stage, after each branch has already committed to a slice-wise prediction without access to the others.
+
+NETC remains the weakest structure (mean Dice 0.36). Non-enhancing core is often small, heterogeneous, and poorly contrasted against adjacent abnormal tissue on any single slice. Even with multimodal fusion emphasising post-contrast T1 and T2, few-shot prompting from two-dimensional exemplars struggles when the target occupies few pixels or when annotation boundaries are ambiguous on the retained axial slices. ET and SNFH achieve higher overlap (0.57 and 0.52 respectively), consistent with their larger spatial extent and stronger alignment with the contrasts weighted highest in fusion—post-contrast T1 for ET and FLAIR for SNFH. The gap between whole tumour and sub-regions is therefore not surprising: whole tumour aggregates all abnormal signal on FLAIR into one binary task, whereas sub-regions require finer discrimination under a multimodal protocol that remains fundamentally slice-wise and sequence-wise.
+
+Comparison with nnU-Net (Table 5.7) should be read in this light. A supervised volumetric model trained on large annotated corpora processes the full three-dimensional multimodal volume in one forward pass and learns feature interactions across space and sequence. The few-shot pipeline, by contrast, trades training on the target cohort for flexibility at inference time. A smaller gap on whole tumour than on sub-regions would support the interpretation above: when FLAIR alone carries most of the task-relevant signal, engineered support retrieval can approach strong supervised performance; when the task inherently requires coordinated multimodal and volumetric reasoning, the gap is expected to widen.
+
+
+5.7.2 Synthesis
+
+The experimental programme shows that few-shot glioma segmentation with a frozen universal model is governed less by the backbone weights than by how supports are chosen and how multimodal evidence is combined. Progression from fixed supports to embedding-based retrieval, from single-sequence inference to tuned fusion, and from general-purpose to medical embeddings for whole tumour each produced measurable improvements on development data. The GLI evaluation demonstrates that the resulting pipeline scales to hundreds of query patients and that whole-tumour performance is clinically meaningful under hold-out evaluation; it also shows that sub-region segmentation, especially NETC, remains the principal bottleneck despite multimodal fusion.
+
+
+5.7.3 Strengths
+
+Adaptation without gradient updates on query patients; interpretable fusion weights aligned with contrast mechanisms; explicit diversity in support selection; a reproducible UMAP-guided fold protocol that separates support and query at patient level; asymmetric design that allocates medical embeddings and pool-level clustering to whole tumour (where FLAIR-only inference is sufficient) while using lighter ResNet retrieval for the ten sub-region pipelines; and alignment with Adult Glioma label conventions.
+
+
+5.7.4 Limitations
+
+Two-dimensional slice-wise inference. UniVerSeg operates on independent two-dimensional slices. Each axial slice is segmented with its own support set, and predictions are stacked into a volume without explicit modelling of inter-slice continuity. True three-dimensional context—continuity of tumour extent along the cranio-caudal axis, consistency of enhancing foci across adjacent slices, or suppression of isolated false positives—is therefore not available to the model. Supervised baselines such as nnU-Net exploit volumetric convolutions over the full multimodal stack; any comparison at the cohort level partly reflects this architectural difference, not only the few-shot versus supervised paradigm. Slice-wise processing can produce discontinuities between adjacent predictions, missed thin structures that appear on only one or two slices, and sensitivity to which slices pass the foreground threshold during preprocessing.
+
+Asymmetric multimodal handling for sub-regions. Whole tumour is inferred from FLAIR alone, which matches the task and contributes to its relatively strong GLI score. Sub-regions, however, depend on information distributed across four sequences. The current design runs the segmenter separately per sequence and fuses outputs with fixed weights calibrated on a development cohort. This decouples contrast-specific decisions: the network never sees native T1, T2, FLAIR, and post-contrast T1 together in a single forward pass, and cannot learn joint appearance patterns that supervised multimodal architectures exploit. Fusion mitigates but does not remove this constraint; development baselines already showed that single-sequence Dice for NETC and ET is poor, and even fused performance on GLI remains well below whole tumour. A structure that is ambiguous on one contrast may be discarded before fusion if that branch’s slice-wise prediction is weak.
+
+Support and tuning constraints. The reported GLI results use a single support fold (126 patients) and fusion weights tuned on a separate development list rather than on an inner GLI validation split. Performance estimates may therefore depend on which patients populate the support fold, and sub-region fusion weights are not re-optimised on the same distribution as the query cohort. Sub-regions use general-purpose ResNet embeddings for retrieval while whole tumour uses medical embeddings—a cost-driven choice that may leave contrast-specific retrieval suboptimal for NETC, SNFH, and ET.
+
+Computational cost. The ten active sequence–structure pipelines for sub-regions require orders of magnitude more forward passes and retrieval steps per query patient than whole-tumour segmentation, yet deliver lower Dice. This limits practical deployment without corresponding gains on the hardest structures.
+
+Together, these limitations explain the pattern observed in Table 5.6: strong whole-tumour overlap where a single FLAIR-based few-shot path suffices, and weaker sub-region overlap where the task demands multimodal, spatially coherent reasoning that a two-dimensional, sequence-factored few-shot pipeline only partially addresses.
+
+
+5.7.5 Perspectives
+
+Future work could address the volumetric gap through light-weight three-dimensional consistency (e.g. temporal or spatial smoothing of slice predictions, propagation of supports along the slice axis, or test-time aggregation across neighbouring slices); joint multimodal encoders or retrieval over stacked contrasts rather than post-hoc fusion of single-sequence maps; medical or multimodal embeddings for sub-region support selection; cross-validation over multiple support folds and inner-fold fusion tuning on GLI; and comparison with nnU-Net once baseline scores are available on the same query cohort to quantify the cost of slice-wise few-shot inference versus volumetric supervision per structure.
+
+
+5.8 Conclusion of the Chapter
+
+This chapter presented a three-stage empirical programme: comparative development studies on a fixed patient subset, systematic selection of hyperparameters and fusion weights, and large-scale evaluation on BraTS2023-GLI with UMAP-guided support and query folds. The final system segments whole tumour on FLAIR using medical embeddings and pool-level clustering, and segments NETC, SNFH, and ET using ResNet-based query-conditioned diversity on four MRI sequences with structure-specific fusion weights.
+
+On 375 GLI query patients, the proposed few-shot pipeline achieves mean Dice of 0.747 for whole tumour, 0.361 for non-enhancing core, 0.521 for oedema, and 0.565 for enhancing tumour, evaluated against the same expert references as a supervised nnU-Net baseline run on the identical query cohort (Table 5.7). Whole-tumour performance demonstrates that support engineering on FLAIR can adapt a frozen universal segmenter without retraining on query patients; sub-region scores, particularly for NETC, remain limited by the need for coordinated multimodal evidence and by slice-wise two-dimensional inference. Section 5.7 analyses these results in detail and discusses the principal limitations and directions for improvement.
+
+
+SUGGESTED FIGURES FOR CHAPTER 5
+
+  Figure 5.1 — Three-phase experimental roadmap (development, calibration, GLI evaluation).
+
+  Figure 5.2 — Query-conditioned diversity: candidate ranking, clustering, final support set.
+
+  Figure 5.3 — Pool-level clustering versus query-conditioned diversity (conceptual).
+
+  Figure 5.4 — Mean Dice by whole-tumour support-selection strategy (Table 5.3).
+
+  Figure 5.5 — Fusion weights per structure (bar chart).
+
+  Figure 5.6 — Dice versus sigmoid threshold on the development cohort (Table 5.4).
+
+  Figure 5.7 — UMAP fold assignment: support fold versus query folds.
+
+  Figure 5.8 — Bar chart: few-shot vs nnU-Net mean Dice per structure (Table 5.7).
+
+  Figure 5.9 — Distribution of per-patient Dice (box plots).
+
+  Figure 5.10 — Side-by-side few-shot vs nnU-Net on a representative query case.

@@ -1,0 +1,591 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Chapter 4 — Proposed Architecture Figures</title>
+  <style>
+    :root {
+      --bg: #f8f9fb;
+      --paper: #ffffff;
+      --ink: #1a1d23;
+      --muted: #5c6573;
+      --line: #d8dee8;
+      --layer1: #64748b;
+      --layer2: #0284c7;
+      --layer3: #7c3aed;
+      --layer4: #d97706;
+      --layer5: #059669;
+      --netc: #b45309;
+      --snfh: #2563eb;
+      --et: #dc2626;
+      --wt: #059669;
+      --shadow: 0 4px 24px rgba(26, 29, 35, 0.08);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+      background: var(--bg);
+      color: var(--ink);
+      line-height: 1.5;
+      padding: 2rem 1.5rem 4rem;
+    }
+
+    .page { max-width: 960px; margin: 0 auto; }
+
+    header { text-align: center; margin-bottom: 3rem; }
+    header h1 { font-size: 1.75rem; font-weight: 600; letter-spacing: -0.02em; }
+    header p { color: var(--muted); margin-top: 0.5rem; font-size: 0.95rem; }
+
+    figure.fig-panel {
+      background: var(--paper);
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      box-shadow: var(--shadow);
+      margin-bottom: 3rem;
+      overflow: hidden;
+      page-break-inside: avoid;
+    }
+
+    figcaption {
+      padding: 1rem 1.5rem 1.25rem;
+      border-top: 1px solid var(--line);
+      font-size: 0.9rem;
+    }
+
+    figcaption strong { display: block; font-size: 1rem; margin-bottom: 0.35rem; }
+    figcaption span { color: var(--muted); }
+
+    .diagram-body { padding: 2rem 1.5rem 1.5rem; }
+
+    .svg-wrap { max-width: 900px; margin: 0 auto; }
+    .svg-wrap svg { width: 100%; height: auto; display: block; }
+
+    /* Figure 4.1 — layered stack */
+    .layers {
+      display: flex;
+      flex-direction: column;
+      gap: 0;
+      max-width: 640px;
+      margin: 0 auto;
+    }
+
+    .layer-row {
+      display: flex;
+      align-items: stretch;
+      position: relative;
+    }
+
+    .layer-box {
+      flex: 1;
+      border: 2px solid var(--line);
+      border-radius: 8px;
+      padding: 1rem 1.15rem;
+      background: #fff;
+    }
+
+    .layer-num {
+      display: inline-block;
+      font-size: 0.65rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.07em;
+      padding: 0.15rem 0.45rem;
+      border-radius: 3px;
+      color: #fff;
+      margin-bottom: 0.4rem;
+    }
+
+    .layer-box h3 { font-size: 0.95rem; margin-bottom: 0.35rem; }
+    .layer-box p { font-size: 0.78rem; color: var(--muted); line-height: 1.45; }
+
+    .layer-arrow {
+      text-align: center;
+      color: var(--muted);
+      font-size: 1.1rem;
+      padding: 0.35rem 0;
+      line-height: 1;
+    }
+
+    .l1 { border-color: var(--layer1); } .l1 .layer-num { background: var(--layer1); }
+    .l2 { border-color: var(--layer2); } .l2 .layer-num { background: var(--layer2); }
+    .l3 { border-color: var(--layer3); } .l3 .layer-num { background: var(--layer3); }
+    .l4 { border-color: var(--layer4); } .l4 .layer-num { background: var(--layer4); }
+    .l5 { border-color: var(--layer5); } .l5 .layer-num { background: var(--layer5); }
+
+    /* Figure 4.2 */
+    .compare-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 1.5rem;
+    }
+
+    @media (min-width: 720px) {
+      .compare-grid { grid-template-columns: 1fr 1fr; }
+    }
+
+    .compare-panel {
+      border: 1.5px solid var(--line);
+      border-radius: 8px;
+      padding: 1rem;
+      background: #fafbfc;
+    }
+
+    .compare-panel h4 {
+      font-size: 0.82rem;
+      text-align: center;
+      margin-bottom: 0.2rem;
+    }
+
+    .compare-panel .sub {
+      text-align: center;
+      font-size: 0.7rem;
+      color: var(--muted);
+      margin-bottom: 0.85rem;
+    }
+
+    .compare-panel.left { border-color: var(--layer2); }
+    .compare-panel.left h4 { color: var(--layer2); }
+    .compare-panel.right { border-color: var(--layer3); }
+    .compare-panel.right h4 { color: var(--layer3); }
+
+    .compare-panel svg { width: 100%; height: auto; display: block; }
+
+    .table-mini {
+      margin-top: 1.25rem;
+      font-size: 0.75rem;
+      border-collapse: collapse;
+      width: 100%;
+      max-width: 720px;
+      margin-left: auto;
+      margin-right: auto;
+    }
+
+    .table-mini th, .table-mini td {
+      border: 1px solid var(--line);
+      padding: 0.45rem 0.6rem;
+      text-align: left;
+    }
+
+    .table-mini th { background: #f1f5f9; font-weight: 600; }
+
+    /* Figure 4.3 routing — 2×2 grid */
+    .routing-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 0.85rem;
+    }
+
+    .route-card {
+      border: 1.5px solid var(--line);
+      border-radius: 8px;
+      padding: 0.85rem 1rem;
+      background: #fff;
+    }
+
+    .route-card h4 {
+      font-size: 0.8rem;
+      margin-bottom: 0.6rem;
+      padding-bottom: 0.4rem;
+      border-bottom: 1px solid var(--line);
+    }
+
+    .route-card.netc h4 { color: var(--netc); border-color: #fde68a; }
+    .route-card.snfh h4 { color: var(--snfh); }
+    .route-card.et h4 { color: var(--et); }
+    .route-card.wt h4 { color: var(--wt); }
+
+    .mod-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.35rem;
+      align-items: center;
+      font-size: 0.72rem;
+    }
+
+    .mod {
+      padding: 0.2rem 0.45rem;
+      border-radius: 4px;
+      border: 1px solid var(--line);
+      background: #f8fafc;
+    }
+
+    .mod.active { font-weight: 600; background: #eff6ff; border-color: #93c5fd; }
+    .mod.zero { opacity: 0.35; text-decoration: line-through; }
+
+    .fuse-arrow {
+      text-align: center;
+      color: var(--muted);
+      font-size: 0.85rem;
+      margin: 0.4rem 0;
+    }
+
+    .fuse-out {
+      text-align: center;
+      font-size: 0.72rem;
+      font-weight: 600;
+      padding: 0.35rem;
+      border-radius: 4px;
+      background: #f1f5f9;
+    }
+
+    /* Figure 4.4 */
+    .wta-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 0.75rem;
+    }
+
+    @media (min-width: 720px) {
+      .wta-grid { grid-template-columns: repeat(4, 1fr); }
+    }
+
+    .wta-cell {
+      text-align: center;
+    }
+
+    .wta-cell label {
+      display: block;
+      font-size: 0.68rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--muted);
+      margin-bottom: 0.4rem;
+    }
+
+    .wta-cell svg { width: 100%; max-width: 140px; margin: 0 auto; display: block; }
+
+    .wta-arrow-row {
+      grid-column: 1 / -1;
+      text-align: center;
+      color: var(--muted);
+      font-size: 1rem;
+      padding: 0.25rem 0;
+    }
+
+    .wta-note {
+      margin-top: 1rem;
+      font-size: 0.78rem;
+      color: var(--muted);
+      text-align: center;
+      padding: 0.65rem 1rem;
+      background: #f1f5f9;
+      border-radius: 6px;
+    }
+
+    @media print {
+      body { background: #fff; padding: 0; }
+      figure.fig-panel { box-shadow: none; break-inside: avoid; }
+    }
+  </style>
+</head>
+<body>
+  <div class="page">
+    <header>
+      <h1>Chapter 4 — Proposed Architecture</h1>
+      <p>Layered inference framework figures (Figures 4.1–4.4)</p>
+    </header>
+
+    <!-- ═══ FIGURE 4.1 ═══ -->
+    <figure class="fig-panel" id="fig-4-1">
+      <div class="diagram-body">
+        <div class="layers">
+          <div class="layer-row">
+            <div class="layer-box l1">
+              <span class="layer-num">Layer 1</span>
+              <h3>Task and data</h3>
+              <p>Whole tumour vs NETC / SNFH / ET. Multimodal MRI volumes. Support pools from labelled training patients; query volumes without labels.</p>
+            </div>
+          </div>
+          <div class="layer-arrow">↓</div>
+          <div class="layer-row">
+            <div class="layer-box l2">
+              <span class="layer-num">Layer 2</span>
+              <h3>Support selection</h3>
+              <p>Embedding-based cosine ranking. Query-conditioned or pool-level diversity. Visibility and tumour-balance rules. K exemplars per slice.</p>
+            </div>
+          </div>
+          <div class="layer-arrow">↓</div>
+          <div class="layer-row">
+            <div class="layer-box l3">
+              <span class="layer-num">Layer 3</span>
+              <h3>Segmentation (UniVerSeg)</h3>
+              <p>Frozen universal few-shot model. Query slice + K labelled support pairs → continuous probability map per slice.</p>
+            </div>
+          </div>
+          <div class="layer-arrow">↓</div>
+          <div class="layer-row">
+            <div class="layer-box l4">
+              <span class="layer-num">Layer 4</span>
+              <h3>Fusion and consistency</h3>
+              <p>Weighted fusion across MRI sequences. Optional whole-tumour guidance. Mutually exclusive sub-region assignment.</p>
+            </div>
+          </div>
+          <div class="layer-arrow">↓</div>
+          <div class="layer-row">
+            <div class="layer-box l5">
+              <span class="layer-num">Layer 5</span>
+              <h3>Output</h3>
+              <p>Stack slice maps into 3D volumes. Adult Glioma label harmonisation. Export for evaluation and challenge submission.</p>
+            </div>
+          </div>
+        </div>
+      </div>
+      <figcaption>
+        <strong>Figure 4.1 — Layered architecture of the proposed few-shot glioma segmentation system.</strong>
+        <span>Five conceptual layers from task definition and support pools through selection, frozen UniVerSeg inference, multimodal fusion, and volumetric output. Adaptation to BraTS data occurs at inference time without fine-tuning the backbone.</span>
+      </figcaption>
+    </figure>
+
+    <!-- ═══ FIGURE 4.2 ═══ -->
+    <figure class="fig-panel" id="fig-4-2">
+      <div class="diagram-body">
+        <div class="compare-grid">
+          <div class="compare-panel left">
+            <h4>Embed-diverse</h4>
+            <p class="sub">Cluster among top-M candidates · per query slice</p>
+            <svg viewBox="0 0 320 240" xmlns="http://www.w3.org/2000/svg">
+              <rect width="320" height="240" fill="#fff" rx="4"/>
+              <text x="160" y="20" text-anchor="middle" font-size="10" fill="#64748b" font-family="Segoe UI,sans-serif">Support pool</text>
+              <rect x="20" y="28" width="280" height="36" rx="3" fill="#f1f5f9" stroke="#cbd5e1"/>
+              <text x="160" y="50" text-anchor="middle" font-size="9" fill="#64748b" font-family="Segoe UI,sans-serif">All labelled slices (pre-embedded)</text>
+
+              <text x="160" y="82" text-anchor="middle" font-size="10" fill="#0284c7" font-weight="600" font-family="Segoe UI,sans-serif">Query slice</text>
+              <circle cx="160" cy="100" r="6" fill="#fff" stroke="#1a1d23" stroke-width="1.5"/>
+              <line x1="160" y1="106" x2="160" y2="118" stroke="#64748b" stroke-width="1" marker-end="url(#a4)"/>
+
+              <text x="160" y="132" text-anchor="middle" font-size="9" fill="#64748b" font-family="Segoe UI,sans-serif">Rank → top M candidates</text>
+              <rect x="40" y="140" width="240" height="44" rx="3" fill="#eff6ff" stroke="#0284c7" stroke-width="1"/>
+              <ellipse cx="100" cy="162" rx="28" ry="16" fill="none" stroke="#0284c7" stroke-width="1" stroke-dasharray="3 2"/>
+              <ellipse cx="160" cy="162" rx="28" ry="16" fill="none" stroke="#0284c7" stroke-width="1" stroke-dasharray="3 2"/>
+              <ellipse cx="220" cy="162" rx="28" ry="16" fill="none" stroke="#0284c7" stroke-width="1" stroke-dasharray="3 2"/>
+              <text x="160" y="198" text-anchor="middle" font-size="9" fill="#64748b" font-family="Segoe UI,sans-serif">K-means → 1 pick per cluster → K supports</text>
+
+              <rect x="90" y="208" width="140" height="24" rx="3" fill="#0284c7"/>
+              <text x="160" y="224" text-anchor="middle" font-size="9" fill="#fff" font-weight="600" font-family="Segoe UI,sans-serif">ResNet · Sub-regions</text>
+              <defs>
+                <marker id="a4" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto">
+                  <path d="M0,0 L6,3 L0,6 Z" fill="#64748b"/>
+                </marker>
+              </defs>
+            </svg>
+          </div>
+
+          <div class="compare-panel right">
+            <h4>Pool-cluster</h4>
+            <p class="sub">Cluster entire pool once · select per query</p>
+            <svg viewBox="0 0 320 240" xmlns="http://www.w3.org/2000/svg">
+              <rect width="320" height="240" fill="#fff" rx="4"/>
+              <text x="160" y="20" text-anchor="middle" font-size="10" fill="#64748b" font-family="Segoe UI,sans-serif">Support pool (embedded once)</text>
+
+              <ellipse cx="90" cy="70" rx="38" ry="28" fill="rgba(245,158,11,0.15)" stroke="#f59e0b" stroke-width="1.25"/>
+              <ellipse cx="160" cy="58" rx="40" ry="30" fill="rgba(16,185,129,0.15)" stroke="#10b981" stroke-width="1.25"/>
+              <ellipse cx="230" cy="72" rx="36" ry="26" fill="rgba(139,92,246,0.15)" stroke="#8b5cf6" stroke-width="1.25"/>
+              <ellipse cx="120" cy="110" rx="34" ry="24" fill="rgba(236,72,153,0.12)" stroke="#ec4899" stroke-width="1.25"/>
+              <ellipse cx="210" cy="105" rx="32" ry="22" fill="rgba(2,132,199,0.12)" stroke="#0284c7" stroke-width="1.25"/>
+
+              <text x="90" y="48" text-anchor="middle" font-size="8" fill="#b45309" font-family="Segoe UI,sans-serif">C1</text>
+              <text x="160" y="38" text-anchor="middle" font-size="8" fill="#047857" font-family="Segoe UI,sans-serif">C2</text>
+              <text x="230" y="52" text-anchor="middle" font-size="8" fill="#6d28d9" font-family="Segoe UI,sans-serif">C3</text>
+
+              <rect x="105" y="128" width="110" height="22" rx="3" fill="#7c3aed"/>
+              <text x="160" y="143" text-anchor="middle" font-size="9" fill="#fff" font-weight="600" font-family="Segoe UI,sans-serif">K-means once on pool</text>
+
+              <text x="160" y="168" text-anchor="middle" font-size="10" fill="#7c3aed" font-weight="600" font-family="Segoe UI,sans-serif">Query slice</text>
+              <circle cx="160" cy="186" r="6" fill="#fff" stroke="#1a1d23" stroke-width="1.5"/>
+              <line x1="160" y1="180" x2="90" y2="95" stroke="#64748b" stroke-width="1" stroke-dasharray="2 2"/>
+              <line x1="160" y1="180" x2="160" y2="85" stroke="#64748b" stroke-width="1" stroke-dasharray="2 2"/>
+              <line x1="160" y1="180" x2="230" y2="98" stroke="#64748b" stroke-width="1" stroke-dasharray="2 2"/>
+              <text x="160" y="210" text-anchor="middle" font-size="9" fill="#64748b" font-family="Segoe UI,sans-serif">Best match per cluster → K supports</text>
+
+              <rect x="78" y="218" width="164" height="18" rx="3" fill="#7c3aed"/>
+              <text x="160" y="230" text-anchor="middle" font-size="8" fill="#fff" font-weight="600" font-family="Segoe UI,sans-serif">MedSigLIP · Whole tumour</text>
+            </svg>
+          </div>
+        </div>
+
+        <table class="table-mini">
+          <thead>
+            <tr>
+              <th>Strategy</th>
+              <th>Clustering scope</th>
+              <th>Typical embedding</th>
+              <th>Typical use</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>Embed-diverse</td>
+              <td>Top candidates per query</td>
+              <td>ResNet-18</td>
+              <td>NETC, SNFH, ET</td>
+            </tr>
+            <tr>
+              <td>Pool-cluster</td>
+              <td>Entire support pool</td>
+              <td>MedSigLIP</td>
+              <td>Whole tumour</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <figcaption>
+        <strong>Figure 4.2 — Embed-diverse versus pool-cluster support selection.</strong>
+        <span>Left: diversity is computed locally among the nearest candidates for each query slice (default for sub-regions with ResNet embeddings). Right: the support pool is clustered once globally; each query selects the closest exemplar within every cluster (favoured for whole tumour with MedSigLIP).</span>
+      </figcaption>
+    </figure>
+
+    <!-- ═══ FIGURE 4.3 ═══ -->
+    <figure class="fig-panel" id="fig-4-3">
+      <div class="diagram-body">
+        <div class="routing-grid">
+          <div class="route-card wt">
+            <h4>Whole tumour</h4>
+            <div class="mod-row">
+              <span class="mod">T1</span>
+              <span class="mod">T2</span>
+              <span class="mod active">FLAIR</span>
+              <span class="mod">T1ce</span>
+              <span style="color:var(--muted);margin:0 0.25rem">→</span>
+              <span class="fuse-out" style="background:#ecfdf5">WT map</span>
+            </div>
+            <p style="font-size:0.68rem;color:var(--muted);margin-top:0.5rem;text-align:center">Single sequence · MedSigLIP pool-cluster</p>
+          </div>
+
+          <div class="route-card netc">
+            <h4>NETC (non-enhancing core)</h4>
+            <div class="mod-row">
+              <span class="mod active">T1 <small>0.10</small></span>
+              <span class="mod active">T2 <small>0.30</small></span>
+              <span class="mod active">FLAIR <small>0.10</small></span>
+              <span class="mod active">T1ce <small>0.50</small></span>
+            </div>
+            <div class="fuse-arrow">↓ weighted fusion</div>
+            <div class="fuse-out">Fused NETC probability map</div>
+          </div>
+
+          <div class="route-card snfh">
+            <h4>SNFH (oedema)</h4>
+            <div class="mod-row">
+              <span class="mod active">T1 <small>0.10</small></span>
+              <span class="mod active">T2 <small>0.20</small></span>
+              <span class="mod active">FLAIR <small>0.70</small></span>
+              <span class="mod zero">T1ce <small>0.00</small></span>
+            </div>
+            <div class="fuse-arrow">↓ weighted fusion</div>
+            <div class="fuse-out">Fused SNFH probability map</div>
+          </div>
+
+          <div class="route-card et">
+            <h4>ET (enhancing tumour)</h4>
+            <div class="mod-row">
+              <span class="mod active">T1 <small>0.10</small></span>
+              <span class="mod zero">T2 <small>0.00</small></span>
+              <span class="mod active">FLAIR <small>0.30</small></span>
+              <span class="mod active">T1ce <small>0.60</small></span>
+            </div>
+            <div class="fuse-arrow">↓ weighted fusion</div>
+            <div class="fuse-out">Fused ET probability map</div>
+          </div>
+        </div>
+
+        <div class="svg-wrap" style="margin-top:1.5rem">
+          <svg viewBox="0 0 400 100" xmlns="http://www.w3.org/2000/svg" aria-label="Multimodal fusion schematic">
+            <defs>
+              <marker id="rt" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto">
+                <path d="M0,0 L7,3.5 L0,7 Z" fill="#64748b"/>
+              </marker>
+            </defs>
+            <g font-family="Segoe UI, sans-serif">
+              <rect x="10" y="8" width="72" height="32" rx="2" fill="#fff" stroke="#64748b"/>
+              <text x="46" y="28" text-anchor="middle" font-size="10" font-weight="600">T1</text>
+              <rect x="92" y="8" width="72" height="32" rx="2" fill="#fff" stroke="#64748b"/>
+              <text x="128" y="28" text-anchor="middle" font-size="10" font-weight="600">T2</text>
+              <rect x="174" y="8" width="72" height="32" rx="2" fill="#fff" stroke="#64748b"/>
+              <text x="210" y="28" text-anchor="middle" font-size="10" font-weight="600">FLAIR</text>
+              <rect x="256" y="8" width="72" height="32" rx="2" fill="#fff" stroke="#64748b"/>
+              <text x="292" y="28" text-anchor="middle" font-size="10" font-weight="600">T1ce</text>
+              <line x1="46" y1="40" x2="46" y2="52" stroke="#64748b" marker-end="url(#rt)"/>
+              <line x1="128" y1="40" x2="128" y2="52" stroke="#64748b" marker-end="url(#rt)"/>
+              <line x1="210" y1="40" x2="210" y2="52" stroke="#64748b" marker-end="url(#rt)"/>
+              <line x1="292" y1="40" x2="292" y2="52" stroke="#64748b" marker-end="url(#rt)"/>
+              <rect x="10" y="52" width="318" height="24" rx="2" fill="#f1f5f9" stroke="#64748b"/>
+              <text x="169" y="68" text-anchor="middle" font-size="8" fill="#64748b">UniVerSeg + embed-diverse (per sequence)</text>
+              <line x1="169" y1="76" x2="169" y2="86" stroke="#64748b" marker-end="url(#rt)"/>
+              <rect x="94" y="86" width="150" height="12" rx="2" fill="#fff7ed" stroke="#d97706"/>
+              <text x="169" y="95" text-anchor="middle" font-size="8" font-weight="600" fill="#c2410c">Σ w_m · P_m → fused map</text>
+            </g>
+          </svg>
+        </div>
+      </div>
+      <figcaption>
+        <strong>Figure 4.3 — Per-sub-region multimodal routing and weighted fusion.</strong>
+        <span>Whole tumour uses FLAIR alone with pool-cluster selection. Each sub-region is segmented independently on every active MRI sequence using embed-diverse retrieval; slice-level probability maps are combined with structure-specific weights (calibrated on the development cohort). One frozen UniVerSeg model serves all routes.</span>
+      </figcaption>
+    </figure>
+
+    <!-- ═══ FIGURE 4.4 ═══ -->
+    <figure class="fig-panel" id="fig-4-4">
+      <div class="diagram-body">
+        <div class="wta-grid">
+          <div class="wta-cell">
+            <label style="color:var(--netc)">NETC</label>
+            <svg viewBox="0 0 80 80" xmlns="http://www.w3.org/2000/svg">
+              <rect width="80" height="80" fill="#fffaf0" stroke="#fde68a" rx="2"/>
+              <circle cx="40" cy="38" r="18" fill="rgba(180,83,9,0.55)"/>
+              <text x="40" y="72" text-anchor="middle" font-size="8" fill="#92400e" font-family="Segoe UI,sans-serif">P = 0.80</text>
+            </svg>
+          </div>
+          <div class="wta-cell">
+            <label style="color:var(--snfh)">SNFH</label>
+            <svg viewBox="0 0 80 80" xmlns="http://www.w3.org/2000/svg">
+              <rect width="80" height="80" fill="#eff6ff" stroke="#bfdbfe" rx="2"/>
+              <circle cx="40" cy="38" r="22" fill="rgba(37,99,235,0.35)"/>
+              <text x="40" y="72" text-anchor="middle" font-size="8" fill="#1e40af" font-family="Segoe UI,sans-serif">P = 0.45</text>
+            </svg>
+          </div>
+          <div class="wta-cell">
+            <label style="color:var(--et)">ET</label>
+            <svg viewBox="0 0 80 80" xmlns="http://www.w3.org/2000/svg">
+              <rect width="80" height="80" fill="#fef2f2" stroke="#fecaca" rx="2"/>
+              <circle cx="40" cy="38" r="16" fill="rgba(220,38,38,0.5)"/>
+              <text x="40" y="72" text-anchor="middle" font-size="8" fill="#991b1b" font-family="Segoe UI,sans-serif">P = 0.70</text>
+            </svg>
+          </div>
+          <div class="wta-cell">
+            <label>Overlap region</label>
+            <svg viewBox="0 0 80 80" xmlns="http://www.w3.org/2000/svg">
+              <rect width="80" height="80" fill="#f8fafc" stroke="#e2e8f0" rx="2"/>
+              <circle cx="40" cy="38" r="22" fill="rgba(37,99,235,0.2)"/>
+              <circle cx="40" cy="38" r="18" fill="rgba(180,83,9,0.45)"/>
+              <circle cx="40" cy="38" r="14" fill="rgba(220,38,38,0.4)"/>
+              <text x="40" y="72" text-anchor="middle" font-size="7" fill="#64748b" font-family="Segoe UI,sans-serif">same voxel</text>
+            </svg>
+          </div>
+          <div class="wta-arrow-row">↓ winner-take-all: argmax(NETC, SNFH, ET)</div>
+          <div class="wta-cell" style="grid-column:1/-1;max-width:160px;margin:0 auto;width:100%">
+            <label>Exclusive label</label>
+            <svg viewBox="0 0 80 80" xmlns="http://www.w3.org/2000/svg">
+              <rect width="80" height="80" fill="#fffaf0" stroke="#b45309" stroke-width="2" rx="2"/>
+              <circle cx="40" cy="38" r="18" fill="rgba(180,83,9,0.7)"/>
+              <text x="40" y="42" text-anchor="middle" font-size="9" font-weight="700" fill="#fff" font-family="Segoe UI,sans-serif">NETC</text>
+              <text x="40" y="72" text-anchor="middle" font-size="8" fill="#92400e" font-family="Segoe UI,sans-serif">label = 1</text>
+            </svg>
+          </div>
+        </div>
+        <div class="wta-note">
+          At each voxel, the sub-region with the <strong>highest fused probability</strong> wins; lower-ranked structures are suppressed at that location.
+          Example: NETC = 0.80, ET = 0.70, SNFH = 0.45 → voxel assigned to NETC only.
+        </div>
+      </div>
+      <figcaption>
+        <strong>Figure 4.4 — Winner-take-all exclusivity on overlapping sub-region maps.</strong>
+        <span>Because NETC, SNFH, and ET are produced in separate few-shot passes, fused probability maps may overlap. A post-processing rule assigns each voxel to the structure with maximum probability, yielding a single mutually exclusive multi-class volume suitable for BraTS-style evaluation.</span>
+      </figcaption>
+    </figure>
+  </div>
+</body>
+</html>
