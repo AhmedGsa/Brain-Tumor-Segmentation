@@ -54,6 +54,8 @@ with open(CFG_PATH) as f:
 resolve_config_paths(config, ROOT)
 
 eval_run_dir = Path(config["eval_run_dir"])
+if not eval_run_dir.is_absolute():
+    eval_run_dir = (ROOT / config["eval_run_dir"]).resolve()
 test_data_dir = Path(config["test_data_dir"])
 validation_slices_base = Path(config["validation_slices_base"])
 submission_dir = Path(config["submission_dir"])
@@ -86,9 +88,16 @@ if ids_file.is_file():
         case_ids = [c for c in file_ids if (eval_run_dir / f"{c}_wt_fused.npz").is_file()]
 
 if not case_ids:
+    hint = ""
+    if eval_run_dir.is_dir():
+        sample = sorted(p.name for p in eval_run_dir.iterdir())[:12]
+        hint = f"\\nDirectory exists. Sample entries: {sample}"
+    else:
+        hint = f"\\nDirectory does not exist. ROOT={ROOT}"
     raise FileNotFoundError(
-        f"No *_wt_fused.npz found under {eval_run_dir}. "
-        "Set eval_run_dir to your validation notebook output folder."
+        f"No *_wt_fused.npz found under {eval_run_dir}.{hint}\\n"
+        "Set eval_run_dir in configs/config-validation-to-synapse.yaml "
+        "(absolute path recommended on the server)."
     )
 
 print("Validation → Synapse conversion")

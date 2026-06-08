@@ -43,6 +43,7 @@ def resolve_config_paths(config: dict, root: Optional[Path] = None) -> None:
         "predictions_dir",
         "fusion_output_dir",
         "checkpoint_dir",
+        "eval_run_dir",
     )
     for k in path_keys:
         if k not in config or config[k] is None:
