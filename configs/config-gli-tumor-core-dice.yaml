@@ -1,0 +1,19 @@
+# Tumor Core (TC) Dice from run_final_eval_gli.py fused checkpoints.
+# TC = union of necrosis (part 1) and enhancing tumour (part 4).
+# Notebook: notebooks/universeg-gli-tumor-core-dice.ipynb
+
+# Checkpoint directory written by scripts/run_final_eval_gli.py
+# (contains fused/p1/, fused/p4/, meta.json, dice_fused/, ...).
+checkpoint_dir: "/home/pnr/storage/llms/universeg_data/final_eval_gli_output/checkpoints/2026-05-26_12-25-42"
+
+# If checkpoint_dir is empty, try reading checkpoint_dir from dice_summary.json here:
+dice_summary_path: "/home/pnr/storage/llms/universeg_data/final_eval_gli_output/checkpoints/2026-05-26_12-25-42/dice_summary.json"
+
+dice_threshold: 0.5
+
+# Internal part ids used by the GLI pipeline.
+necrosis_part: "1"
+et_part: "4"
+
+# Where to write per-case TC Dice (default: <checkpoint_dir>/dice_tumor_core.json).
+output_json: ""
