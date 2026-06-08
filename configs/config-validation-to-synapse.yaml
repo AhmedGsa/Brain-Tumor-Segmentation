@@ -1,0 +1,51 @@
+# Convert validation-eval NPZ outputs to Synapse-ready BraTS NIfTI submissions.
+# Notebook: notebooks/universeg-validation-output-to-synapse.ipynb
+
+# Directory produced by universeg-final-evaluation-validation.ipynb (cell 6).
+# Use an absolute path on the server if needed, e.g.:
+# ~/storage/PFE-Prediction-Medical-Glioblastoma/Brain-Tumor-Segmentation/output/final_eval_validation_output/history/2026-06-05_17-39-24
+eval_run_dir: "./output/final_eval_validation_output/history/2026-06-05_17-39-24"
+
+test_data_dir: "./test_data"
+validation_slices_base: "./output/validation_slices"
+submission_dir: "./output/synapse_submission_from_validation"
+
+# BraTS Adult Glioma label remap (internal part id -> submission label).
+tumor_parts: ["1", "2", "4"]
+output_label_remap:
+  "1": 1   # NETC
+  "2": 2   # SNFH
+  "4": 3   # ET (internal masks_4 -> submission label 3)
+
+# Binarisation (match validation notebook / final eval defaults).
+whole_threshold: 0.5
+part_threshold: 0.5
+intersect_with_whole_tumor: true
+
+# Later entries override earlier ones when voxels overlap (same as submission notebook).
+part_priority: ["2", "1", "4"]
+
+# NIfTI used for affine + native volume shape.
+affine_modality: flair
+
+# Modalities with positive fusion weight (for z-index alignment of fused part maps).
+# Loaded from dice_summary.json in eval_run_dir when present; fallback below.
+part_fusion_weights:
+  "1":
+    t1: 0.10
+    t2: 0.30
+    flair: 0.10
+    t1ce: 0.50
+  "2":
+    t1: 0.10
+    t2: 0.20
+    flair: 0.70
+    t1ce: 0.00
+  "4":
+    t1: 0.10
+    t2: 0.00
+    flair: 0.30
+    t1ce: 0.60
+
+save_preview_png: true
+viz_slice_indices: [0.25, 0.5, 0.75]
