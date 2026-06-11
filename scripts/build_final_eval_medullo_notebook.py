@@ -207,8 +207,7 @@ from universeg.final_eval_gli import (
     get_all_support_slices_for_part,
     make_embed_diverse_selector,
     run_part_volume_segmentation,
-    fuse_modalities,
-    align_modality_preds,
+    fuse_modality_predictions,
 )
 
 resnet = build_resnet18(embed_device)
@@ -259,18 +258,11 @@ print("\\nFusing modalities per part...")
 for part in tumor_parts:
     weights = part_weights[part]
     active_mods = [m for m in modalities if weights.get(m, 0) > 0]
+    ref_mod = max(active_mods, key=lambda m: float(weights.get(m, 0)))
     for qid in query_ids:
-        common_z, aligned, masks_al = align_modality_preds(
-            part_modality_preds[part], active_mods, qid
+        fused_part_results[part][qid] = fuse_modality_predictions(
+            part_modality_preds[part], active_mods, weights, qid, ref_modality=ref_mod
         )
-        fused = fuse_modalities(aligned, weights)
-        fused_part_results[part][qid] = {
-            "pred_128": fused,
-            "masks": masks_al,
-            "z_indices": common_z,
-            "has_gt": np.stack(masks_al).sum() > 0 if masks_al else False,
-            "case_id": qid,
-        }
         part_dice[part][qid] = compute_dice(
             {qid: fused_part_results[part][qid]}, threshold=dice_threshold
         )[qid]

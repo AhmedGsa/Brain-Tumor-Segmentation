@@ -633,22 +633,111 @@ def fuse_modalities(pred_by_mod: dict[str, np.ndarray], weights: dict[str, float
     return np.clip(out, 0.0, 1.0)
 
 
-def align_modality_preds(preds: dict[str, dict], modalities: list[str], qid: str):
-    z_sets = []
-    for m in modalities:
-        z_sets.append(set(int(z) for z in preds[m][qid]["z_indices"]))
-    common = sorted(set.intersection(*z_sets))
+def align_modality_preds(
+    preds: dict[str, dict],
+    modalities: list[str],
+    qid: str,
+    ref_modality: str | None = None,
+):
+    """Align per-modality pred_128 stacks on common z_indices (intersection, or ref-modality grid)."""
+    active = [m for m in modalities if m in preds and qid in preds[m]]
+    if not active:
+        raise ValueError(f"{qid}: no modality predictions to align")
+
+    z_sets = [set(int(z) for z in preds[m][qid]["z_indices"]) for m in active]
+    common = sorted(set.intersection(*z_sets)) if z_sets else []
+    ref = ref_modality if ref_modality in active else active[0]
+    if not common:
+        common = sorted(int(z) for z in preds[ref][qid]["z_indices"])
+    if not common:
+        raise ValueError(f"{qid}: no slices available for multimodal fusion")
+
     aligned = {}
-    for m in modalities:
+    for m in active:
         d = preds[m][qid]
         z_list = [int(z) for z in d["z_indices"]]
         z_to_j = {z: j for j, z in enumerate(z_list)}
-        aligned[m] = np.stack([d["pred_128"][:, :, z_to_j[z]] for z in common], axis=-1)
-    masks = preds[modalities[0]][qid]["masks"]
-    z_list0 = [int(z) for z in preds[modalities[0]][qid]["z_indices"]]
-    z_to_j0 = {z: j for j, z in enumerate(z_list0)}
-    masks_al = [masks[z_to_j0[z]] for z in common]
+        h, w = d["pred_128"].shape[:2]
+        planes = [
+            d["pred_128"][:, :, z_to_j[z]] if z in z_to_j else np.zeros((h, w), dtype=np.float32)
+            for z in common
+        ]
+        aligned[m] = np.stack(planes, axis=-1)
+
+    ref_d = preds[ref][qid]
+    ref_z_to_j = {int(z): j for j, z in enumerate(ref_d["z_indices"])}
+    masks_al = [
+        ref_d["masks"][ref_z_to_j[z]] if z in ref_z_to_j else np.zeros((128, 128), dtype=np.float32)
+        for z in common
+    ]
     return common, aligned, masks_al
+
+
+def fuse_modality_predictions(
+    preds: dict[str, dict],
+    modalities: list[str],
+    weights: dict[str, float],
+    qid: str,
+    ref_modality: str | None = None,
+) -> dict:
+    """
+    Fuse per-modality slice predictions for one case.
+
+    Uses z-index intersection when possible; otherwise anchors on the reference modality
+    (highest fusion weight by default) and renormalises weights per slice when a modality
+    is missing that z (common for medullo when modalities pass different slice filters).
+    """
+    active = [
+        m
+        for m in modalities
+        if float(weights.get(m, 0)) > 0 and m in preds and qid in preds[m]
+    ]
+    if not active:
+        raise ValueError(f"{qid}: no active modalities for fusion")
+
+    z_sets = [set(int(z) for z in preds[m][qid]["z_indices"]) for m in active]
+    common = sorted(set.intersection(*z_sets)) if z_sets else []
+    if ref_modality and ref_modality in active:
+        ref = ref_modality
+    else:
+        ref = max(active, key=lambda m: float(weights.get(m, 0)))
+    if not common:
+        common = sorted(int(z) for z in preds[ref][qid]["z_indices"])
+    if not common:
+        raise ValueError(f"{qid}: no slices available for multimodal fusion")
+
+    ref_d = preds[ref][qid]
+    ref_z_to_j = {int(z): j for j, z in enumerate(ref_d["z_indices"])}
+    h, w = ref_d["pred_128"].shape[:2]
+    n = len(common)
+    fused = np.zeros((h, w, n), dtype=np.float32)
+    masks_al = []
+
+    for out_i, z in enumerate(common):
+        w_sum = 0.0
+        for m in active:
+            w = float(weights.get(m, 0))
+            if w <= 0:
+                continue
+            d = preds[m][qid]
+            z_to_j = {int(zz): j for j, zz in enumerate(d["z_indices"])}
+            if z not in z_to_j:
+                continue
+            fused[:, :, out_i] += w * d["pred_128"][:, :, z_to_j[z]]
+            w_sum += w
+        if w_sum > 0:
+            fused[:, :, out_i] /= w_sum
+        masks_al.append(
+            ref_d["masks"][ref_z_to_j[z]] if z in ref_z_to_j else np.zeros((h, w), dtype=np.float32)
+        )
+
+    return {
+        "pred_128": np.clip(fused, 0.0, 1.0),
+        "masks": masks_al,
+        "z_indices": common,
+        "has_gt": np.stack(masks_al).sum() > 0 if masks_al else False,
+        "case_id": qid,
+    }
 
 
 def dice_for_result(result: dict, threshold: float = 0.5) -> float | None:
@@ -787,15 +876,7 @@ def fuse_case_from_checkpoints(
     for m in modalities:
         p = checkpoint_case_path(ckpt_root, "parts", qid, part=part, mod=m)
         preds[m][qid] = load_pred_checkpoint(p, qid)
-    common_z, aligned, masks_al = align_modality_preds(preds, modalities, qid)
-    fused = fuse_modalities(aligned, weights)
-    return {
-        "pred_128": fused,
-        "masks": masks_al,
-        "z_indices": common_z,
-        "has_gt": np.stack(masks_al).sum() > 0 if masks_al else False,
-        "case_id": qid,
-    }
+    return fuse_modality_predictions(preds, modalities, weights, qid)
 
 
 def update_dice_json(dice_path: Path, case_id: str, score: float | None, flush_every: int = 1) -> dict:
