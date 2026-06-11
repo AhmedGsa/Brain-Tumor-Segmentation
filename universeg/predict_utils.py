@@ -44,6 +44,8 @@ def resolve_config_paths(config: dict, root: Optional[Path] = None) -> None:
         "fusion_output_dir",
         "checkpoint_dir",
         "eval_run_dir",
+        "query_data_dir",
+        "medullo_slices_base",
     )
     for k in path_keys:
         if k not in config or config[k] is None:

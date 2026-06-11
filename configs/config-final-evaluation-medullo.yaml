@@ -1,0 +1,94 @@
+# Medulloblastoma cohort — same pipeline as validation single-case eval.
+# Notebook: notebooks/universeg-final-evaluation-medullo.ipynb
+
+query_data_dir: "./data"
+support_data_dir: "./data"
+support_slices_base: "./data"
+medullo_slices_base: "./output/medullo_slices"
+checkpoint: "checkpoints/universeg_v1_nf64_ss64_STA.pt"
+output_dir: "./output/final_eval_medullo_output"
+
+# Default medullo query cases (leave empty to auto-discover Medullo_* under query_data_dir).
+query_case_ids:
+  - Medullo_001
+  - Medullo_002
+  - Medullo_003
+  - Medullo_004
+
+support_case_ids:
+  - BraTS2021_00002
+  - BraTS2021_00005
+  - BraTS2021_00008
+  - BraTS2021_00021
+  - BraTS2021_00028
+  - BraTS2021_00030
+  - BraTS2021_00031
+  - BraTS2021_00032
+  - BraTS2021_00033
+  - BraTS2021_00035
+  - BraTS2021_00036
+  - BraTS2021_00043
+  - BraTS2021_00045
+  - BraTS2021_00046
+  - BraTS2021_00048
+  - BraTS2021_00049
+  - BraTS2021_00051
+  - BraTS2021_00052
+  - BraTS2021_00053
+  - BraTS2021_00054
+  - BraTS2021_00056
+  - BraTS2021_00058
+  - BraTS2021_00059
+  - BraTS2021_00060
+
+modalities: [t1, t2, flair, t1ce]
+tumor_parts: ["1", "2", "4"]
+
+part_fusion_weights:
+  "1":
+    t1: 0.10
+    t2: 0.30
+    flair: 0.10
+    t1ce: 0.50
+  "2":
+    t1: 0.10
+    t2: 0.20
+    flair: 0.70
+    t1ce: 0.00
+  "4":
+    t1: 0.10
+    t2: 0.00
+    flair: 0.30
+    t1ce: 0.60
+
+wt_modality: flair
+
+n_closest: 30
+n_previous: 0
+diversity_candidate_count: 100
+kmeans_random_state: 42
+kmeans_n_init: 10
+min_support_slices: 10
+max_cosine_distance: 0.02
+min_tumor_ratio: 0.8
+min_tumor_pixels: 80
+enforce_part_ratio_on_final_support: true
+
+medsiglip_model_id: google/medsiglip-448
+medsiglip_image_size: 448
+medsiglip_fp16: true
+medsiglip_embed_batch_size: 8
+hf_token: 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
+
+embed_batch_size: 32
+embed_image_size: 224
+
+dice_threshold: 0.5
+slice_min_nonzero_ratio: 0.10
+skip_existing_slices: true
+skip_existing_support_slices: true
+
+save_predictions: true
+viz_slice_indices: [0.25, 0.5, 0.75]
+save_per_part_viz: true
+save_all_parts_panel: true
