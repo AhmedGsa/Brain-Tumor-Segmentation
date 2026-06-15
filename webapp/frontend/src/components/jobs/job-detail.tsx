@@ -153,12 +153,13 @@ export function JobDetailView({ jobId }: { jobId: string }) {
         <>
           {job.outputs.segmentation && (
             <SliceViewer
-              mriUrl={
-                job.outputs.reference_mri ??
-                `/api/v1/jobs/${job.job_id}/files/reference_mri.nii.gz`
-              }
+              jobId={job.job_id}
+              mriOutputs={Object.fromEntries(
+                Object.entries(job.outputs).filter(([k]) => k.startsWith("mri_")),
+              )}
               segmentationUrl={job.outputs.segmentation}
               wtProbabilityUrl={job.outputs.whole_tumour_probability ?? null}
+              defaultModality="flair"
             />
           )}
 
@@ -171,7 +172,10 @@ export function JobDetailView({ jobId }: { jobId: string }) {
             </CardHeader>
             <CardContent className="grid gap-2">
               {Object.entries(job.outputs)
-                .filter(([key]) => key !== "reference_mri")
+                .filter(
+                  ([key]) =>
+                    key !== "reference_mri" && !key.startsWith("mri_"),
+                )
                 .map(([key, path]) => (
                 <ButtonAnchor
                   key={key}

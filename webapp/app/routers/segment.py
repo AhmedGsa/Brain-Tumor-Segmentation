@@ -205,6 +205,33 @@ async def get_job_status(request: Request, job_id: str) -> SegmentJobStatus:
     return SegmentJobStatus(**record)
 
 
+def _resolve_job_file_path(
+    job_dir: Path,
+    safe_name: str,
+    case_id: str | None,
+    settings: dict,
+) -> Path | None:
+    path = job_dir / "output" / safe_name
+    if path.is_file():
+        return path
+
+    if not case_id:
+        return None
+
+    if safe_name == "reference_mri.nii.gz":
+        wt_mod = str(settings.get("wt_modality", "flair"))
+        legacy = job_dir / "nifti" / case_id / f"{case_id}_{wt_mod}.nii.gz"
+        return legacy if legacy.is_file() else None
+
+    if safe_name.startswith("mri_") and safe_name.endswith(".nii.gz"):
+        mod = safe_name[4:-7]
+        if mod:
+            legacy = job_dir / "nifti" / case_id / f"{case_id}_{mod}.nii.gz"
+            return legacy if legacy.is_file() else None
+
+    return None
+
+
 @router.get("/jobs/{job_id}/files/{filename}")
 async def download_job_file(request: Request, job_id: str, filename: str) -> FileResponse:
     record = request.app.state.jobs.get(job_id)
@@ -215,15 +242,13 @@ async def download_job_file(request: Request, job_id: str, filename: str) -> Fil
 
     safe_name = _safe_filename(filename)
     job_dir = Path(request.app.state.settings["jobs_dir"]) / job_id
-    path = job_dir / "output" / safe_name
-    if not path.is_file() and safe_name == "reference_mri.nii.gz":
-        case_id = record.get("case_id")
-        if case_id:
-            wt_mod = str(request.app.state.settings.get("wt_modality", "flair"))
-            legacy = job_dir / "nifti" / case_id / f"{case_id}_{wt_mod}.nii.gz"
-            if legacy.is_file():
-                path = legacy
-    if not path.is_file():
+    path = _resolve_job_file_path(
+        job_dir,
+        safe_name,
+        record.get("case_id"),
+        request.app.state.settings,
+    )
+    if path is None or not path.is_file():
         raise HTTPException(status_code=404, detail="File not found.")
 
     media = "application/gzip" if safe_name.endswith(".gz") else "application/octet-stream"

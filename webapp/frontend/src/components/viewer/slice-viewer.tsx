@@ -28,14 +28,37 @@ import { cn } from "@/lib/utils";
 
 type OverlayMode = "labels" | "whole_tumour";
 
+export const MRI_MODALITIES = [
+  { id: "t1", label: "T1" },
+  { id: "t2", label: "T2" },
+  { id: "t1ce", label: "T1ce" },
+  { id: "flair", label: "FLAIR" },
+] as const;
+
+export type MriModality = (typeof MRI_MODALITIES)[number]["id"];
+
 function sliderAt(values: number | readonly number[]): number {
   return Array.isArray(values) ? Number(values[0]) : Number(values);
 }
 
+function mriUrlForModality(
+  jobId: string,
+  modality: MriModality,
+  mriOutputs?: Record<string, string>,
+): string {
+  const key = `mri_${modality}`;
+  if (mriOutputs?.[key]) {
+    return mriOutputs[key];
+  }
+  return `/api/v1/jobs/${jobId}/files/mri_${modality}.nii.gz`;
+}
+
 interface SliceViewerProps {
-  mriUrl: string | null;
+  jobId: string;
   segmentationUrl: string;
   wtProbabilityUrl?: string | null;
+  mriOutputs?: Record<string, string>;
+  defaultModality?: MriModality;
   className?: string;
 }
 
@@ -150,18 +173,22 @@ function pickSlice(
 }
 
 export function SliceViewer({
-  mriUrl,
+  jobId,
   segmentationUrl,
   wtProbabilityUrl,
+  mriOutputs,
+  defaultModality = "flair",
   className,
 }: SliceViewerProps) {
   const baseCanvasRef = useRef<HTMLCanvasElement>(null);
   const overlayCanvasRef = useRef<HTMLCanvasElement>(null);
   const [loading, setLoading] = useState(true);
+  const [mriLoading, setMriLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [mriVol, setMriVol] = useState<NiftiVolume | null>(null);
   const [segVol, setSegVol] = useState<NiftiVolume | null>(null);
   const [wtVol, setWtVol] = useState<NiftiVolume | null>(null);
+  const [modality, setModality] = useState<MriModality>(defaultModality);
   const [zIndex, setZIndex] = useState(0);
   const [overlayOpacity, setOverlayOpacity] = useState(0.55);
   const [overlayMode, setOverlayMode] = useState<OverlayMode>("labels");
@@ -169,19 +196,11 @@ export function SliceViewer({
   useEffect(() => {
     let cancelled = false;
 
-    async function load() {
+    async function loadVolumes() {
       setLoading(true);
       setError(null);
       try {
         const seg = await loadNiftiFromUrl(resolveOutputUrl(segmentationUrl));
-        let mri: NiftiVolume | null = null;
-        if (mriUrl) {
-          try {
-            mri = await loadNiftiFromUrl(resolveOutputUrl(mriUrl));
-          } catch {
-            mri = null;
-          }
-        }
         let wt: NiftiVolume | null = null;
         if (wtProbabilityUrl) {
           try {
@@ -194,7 +213,6 @@ export function SliceViewer({
         if (cancelled) return;
 
         setSegVol(seg);
-        setMriVol(mri);
         setWtVol(wt);
         setZIndex(Math.floor(seg.dims[2] / 2));
       } catch (err) {
@@ -206,11 +224,33 @@ export function SliceViewer({
       }
     }
 
-    load();
+    loadVolumes();
     return () => {
       cancelled = true;
     };
-  }, [mriUrl, segmentationUrl, wtProbabilityUrl]);
+  }, [segmentationUrl, wtProbabilityUrl]);
+
+  useEffect(() => {
+    let cancelled = false;
+    const mriUrl = mriUrlForModality(jobId, modality, mriOutputs);
+
+    async function loadMri() {
+      setMriLoading(true);
+      try {
+        const mri = await loadNiftiFromUrl(resolveOutputUrl(mriUrl));
+        if (!cancelled) setMriVol(mri);
+      } catch {
+        if (!cancelled) setMriVol(null);
+      } finally {
+        if (!cancelled) setMriLoading(false);
+      }
+    }
+
+    loadMri();
+    return () => {
+      cancelled = true;
+    };
+  }, [jobId, modality, mriOutputs]);
 
   const render = useCallback(() => {
     if (!segVol || !baseCanvasRef.current || !overlayCanvasRef.current) return;
@@ -248,7 +288,7 @@ export function SliceViewer({
           Slice viewer
         </CardTitle>
         <CardDescription>
-          One axial slice with segmentation overlaid on the reference MRI.
+          Axial slices with segmentation overlaid — switch MRI sequence below.
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-5">
@@ -268,6 +308,30 @@ export function SliceViewer({
 
         {!loading && !error && segVol && (
           <>
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+              <div className="space-y-2">
+                <Label htmlFor="mri-modality">MRI sequence</Label>
+                <select
+                  id="mri-modality"
+                  value={modality}
+                  onChange={(e) => setModality(e.target.value as MriModality)}
+                  className="flex h-9 w-full min-w-[160px] rounded-lg border border-input bg-background px-3 py-1 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 sm:w-auto"
+                >
+                  {MRI_MODALITIES.map((m) => (
+                    <option key={m.id} value={m.id}>
+                      {m.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              {mriLoading && (
+                <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
+                  <Loader2 className="size-3.5 animate-spin" />
+                  Loading sequence…
+                </span>
+              )}
+            </div>
+
             <div className="flex justify-center overflow-hidden rounded-xl border border-border bg-[#121820] p-2">
               <div className="relative inline-block leading-none">
                 <canvas
@@ -329,9 +393,10 @@ export function SliceViewer({
                   <LegendSwatch color="#46b978" label="Edema (2)" />
                   <LegendSwatch color="#ebc33c" label="Enhancing (3)" />
                 </div>
-                {!mriVol && (
+                {!mriVol && !mriLoading && (
                   <p className="mt-2 text-xs text-muted-foreground">
-                    Reference MRI unavailable — showing overlay on a dark background.
+                    Could not load {modality.toUpperCase()} — showing overlay on a
+                    dark background.
                   </p>
                 )}
               </TabsContent>
@@ -339,7 +404,7 @@ export function SliceViewer({
                 <TabsContent value="whole_tumour" className="mt-3">
                   <p className="text-xs text-muted-foreground">
                     Whole-tumour probability heatmap over{" "}
-                    {mriVol ? "FLAIR" : "background"}.
+                    {mriVol ? MRI_MODALITIES.find((m) => m.id === modality)?.label : "background"}.
                   </p>
                 </TabsContent>
               )}

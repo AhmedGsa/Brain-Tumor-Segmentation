@@ -295,9 +295,16 @@ class SegmentationEngine:
             nib.save(nib.Nifti1Image(parts_vol[part].astype(np.float32), affine), str(p_path))
 
         ref_mod = str(cfg.get("wt_modality", "flair"))
-        ref_src = nifti_dir / f"{case_id}_{ref_mod}.nii.gz"
+        modalities_list = list(cfg.get("modalities", MODALITIES_DEFAULT))
+        for mod in modalities_list:
+            src = nifti_dir / f"{case_id}_{mod}.nii.gz"
+            dst = out_dir / f"mri_{mod}.nii.gz"
+            if src.is_file():
+                shutil.copy2(src, dst)
+
         ref_mri_path = out_dir / "reference_mri.nii.gz"
-        if ref_src.is_file():
+        ref_src = out_dir / f"mri_{ref_mod}.nii.gz"
+        if ref_src.is_file() and not ref_mri_path.is_file():
             shutil.copy2(ref_src, ref_mri_path)
 
         summary = {
@@ -328,6 +335,10 @@ class SegmentationEngine:
                     for p in tumor_parts
                 },
             }
+        for mod in modalities_list:
+            mri_out = out_dir / f"mri_{mod}.nii.gz"
+            if mri_out.is_file():
+                outputs[f"mri_{mod}"] = str(mri_out)
         if ref_mri_path.is_file():
             outputs["reference_mri"] = str(ref_mri_path)
 
