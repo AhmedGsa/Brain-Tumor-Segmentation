@@ -1,0 +1,2 @@
+storage/jobs/*
+!storage/jobs/.gitkeep

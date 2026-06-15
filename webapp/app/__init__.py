@@ -1,0 +1,1 @@
+"""UniverSeg FastAPI segmentation service."""

@@ -1,0 +1,81 @@
+# UniverSeg segmentation API — paths relative to repository root (parent of webapp/).
+
+repo_root: ".."
+
+checkpoint: "checkpoints/universeg_v1_nf64_ss64_STA.pt"
+support_slices_base: "data"
+
+support_case_ids:
+  - BraTS2021_00002
+  - BraTS2021_00005
+  - BraTS2021_00008
+  - BraTS2021_00021
+  - BraTS2021_00028
+  - BraTS2021_00030
+  - BraTS2021_00031
+  - BraTS2021_00032
+  - BraTS2021_00033
+  - BraTS2021_00035
+  - BraTS2021_00036
+  - BraTS2021_00043
+  - BraTS2021_00045
+  - BraTS2021_00046
+  - BraTS2021_00048
+  - BraTS2021_00049
+  - BraTS2021_00051
+  - BraTS2021_00052
+  - BraTS2021_00053
+  - BraTS2021_00054
+  - BraTS2021_00056
+  - BraTS2021_00058
+  - BraTS2021_00059
+  - BraTS2021_00060
+
+modalities: [t1, t2, flair, t1ce]
+tumor_parts: ["1", "2", "4"]
+
+part_fusion_weights:
+  "1": {t1: 0.10, t2: 0.30, flair: 0.10, t1ce: 0.50}
+  "2": {t1: 0.10, t2: 0.20, flair: 0.70, t1ce: 0.00}
+  "4": {t1: 0.10, t2: 0.00, flair: 0.30, t1ce: 0.60}
+
+wt_modality: flair
+
+n_closest: 30
+n_previous: 0
+diversity_candidate_count: 100
+kmeans_random_state: 42
+kmeans_n_init: 10
+min_support_slices: 10
+max_cosine_distance: 0.02
+min_tumor_ratio: 0.8
+min_tumor_pixels: 80
+enforce_part_ratio_on_final_support: true
+
+medsiglip_model_id: google/medsiglip-448
+medsiglip_image_size: 448
+medsiglip_fp16: true
+medsiglip_embed_batch_size: 8
+hf_token: null
+
+embed_batch_size: 32
+embed_image_size: 224
+
+dice_threshold: 0.5
+whole_threshold: 0.5
+part_threshold: 0.5
+slice_min_nonzero_ratio: 0.10
+intersect_with_whole_tumor: true
+part_priority: ["2", "1", "4"]
+
+output_label_remap:
+  "1": 1
+  "2": 2
+  "4": 3
+
+jobs_dir: "webapp/storage/jobs"
+upload_max_mb: 512
+
+cors_origins:
+  - "http://localhost:3000"
+  - "http://localhost:5173"
