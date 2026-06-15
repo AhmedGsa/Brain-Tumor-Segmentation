@@ -36,6 +36,7 @@ Open interactive docs at [http://localhost:8000/docs](http://localhost:8000/docs
 |--------|------|-------------|
 | `GET` | `/health` | Service health and model readiness |
 | `POST` | `/api/v1/segment` | Upload 4 NIfTI files (`t1`, `t2`, `t1ce`, `flair`) |
+| `GET` | `/api/v1/jobs` | List all jobs (newest first; optional `status`, `limit`, `offset`) |
 | `GET` | `/api/v1/jobs/{job_id}` | Poll job status |
 | `GET` | `/api/v1/jobs/{job_id}/files/{filename}` | Download result file |
 
@@ -43,6 +44,7 @@ Open interactive docs at [http://localhost:8000/docs](http://localhost:8000/docs
 
 ```bash
 curl -X POST "http://localhost:8000/api/v1/segment" \
+  -F "case_name=BraTS2021_00063" \
   -F "t1=@/path/to/t1.nii.gz" \
   -F "t2=@/path/to/t2.nii.gz" \
   -F "t1ce=@/path/to/t1ce.nii.gz" \
@@ -54,6 +56,7 @@ Response (`202 Accepted`):
 ```json
 {
   "job_id": "abc123...",
+  "case_name": "BraTS2021_00063",
   "status": "queued",
   "message": "Segmentation job queued."
 }

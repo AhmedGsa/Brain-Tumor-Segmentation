@@ -2,20 +2,45 @@
 
 from __future__ import annotations
 
+import re
 import shutil
 import uuid
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from pathlib import Path
 
-from fastapi import APIRouter, File, HTTPException, Request, UploadFile
+from fastapi import APIRouter, File, Form, HTTPException, Query, Request, UploadFile
 from fastapi.responses import FileResponse
 
-from app.schemas import SegmentJobCreated, SegmentJobStatus
+from app.schemas import JobStatus, SegmentJobCreated, SegmentJobListResponse, SegmentJobStatus
 
 router = APIRouter(prefix="/api/v1", tags=["segmentation"])
 
 REQUIRED_MODALITIES = ("t1", "t2", "t1ce", "flair")
+CASE_NAME_MAX_LEN = 128
+
+
+def _normalize_case_name(raw: str | None) -> str | None:
+    if raw is None:
+        return None
+    name = raw.strip()
+    if not name:
+        return None
+    if len(name) > CASE_NAME_MAX_LEN:
+        raise HTTPException(
+            status_code=400,
+            detail=f"case_name must be at most {CASE_NAME_MAX_LEN} characters.",
+        )
+    return name
+
+
+def _case_id_from_name(case_name: str) -> str:
+    """Filesystem-safe id derived from the user-provided case name."""
+    safe = re.sub(r"[^\w\-.]", "_", case_name.strip())
+    safe = safe.strip("._")
+    if not safe:
+        raise HTTPException(status_code=400, detail="case_name must contain valid characters.")
+    return safe[:64]
 
 
 def _utc_now() -> str:
@@ -110,6 +135,10 @@ def _run_segmentation_job(
 @router.post("/segment", response_model=SegmentJobCreated, status_code=202)
 async def create_segmentation_job(
     request: Request,
+    case_name: str | None = Form(
+        default=None,
+        description="Human-readable case name (e.g. BraTS2021_00063) shown in the jobs list",
+    ),
     t1: UploadFile = File(..., description="T1-weighted NIfTI"),
     t2: UploadFile = File(..., description="T2-weighted NIfTI"),
     t1ce: UploadFile = File(..., description="T1ce (post-contrast) NIfTI"),
@@ -122,8 +151,11 @@ async def create_segmentation_job(
     for field, upload in uploads.items():
         _validate_nifti_upload(upload, field, max_bytes)
 
+    display_name = _normalize_case_name(case_name)
     job_id = uuid.uuid4().hex
-    case_id = f"upload_{job_id[:8]}"
+    case_id = _case_id_from_name(display_name) if display_name else f"upload_{job_id[:8]}"
+    if not display_name:
+        display_name = case_id
     job_dir = Path(cfg["jobs_dir"]) / job_id
     upload_dir = job_dir / "uploads"
     upload_dir.mkdir(parents=True, exist_ok=True)
@@ -141,12 +173,28 @@ async def create_segmentation_job(
         shutil.rmtree(job_dir, ignore_errors=True)
         raise HTTPException(status_code=500, detail=f"Failed to store uploads: {exc}") from exc
 
-    request.app.state.jobs.create(job_id)
+    request.app.state.jobs.create(job_id, case_id=case_id, case_name=display_name)
 
     pool: ThreadPoolExecutor = request.app.state.executor
     pool.submit(_run_segmentation_job, request.app, job_id, case_id, modality_paths)
 
-    return SegmentJobCreated(job_id=job_id, status="queued")
+    return SegmentJobCreated(job_id=job_id, case_name=display_name, status="queued")
+
+
+@router.get("/jobs", response_model=SegmentJobListResponse)
+async def list_jobs(
+    request: Request,
+    status: JobStatus | None = Query(default=None, description="Filter by job status"),
+    limit: int = Query(default=50, ge=1, le=200),
+    offset: int = Query(default=0, ge=0),
+) -> SegmentJobListResponse:
+    jobs, total = request.app.state.jobs.list_all(status=status, limit=limit, offset=offset)
+    return SegmentJobListResponse(
+        total=total,
+        limit=limit,
+        offset=offset,
+        jobs=[SegmentJobStatus(**j) for j in jobs],
+    )
 
 
 @router.get("/jobs/{job_id}", response_model=SegmentJobStatus)

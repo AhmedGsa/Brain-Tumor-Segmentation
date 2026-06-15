@@ -16,9 +16,11 @@ class JobStore:
         self._jobs: dict[str, dict[str, Any]] = {}
         self._lock = threading.Lock()
 
-    def create(self, job_id: str) -> dict[str, Any]:
+    def create(self, job_id: str, **extra: Any) -> dict[str, Any]:
         record = {
             "job_id": job_id,
+            "case_name": extra.pop("case_name", None),
+            "case_id": extra.pop("case_id", None),
             "status": "queued",
             "progress": "queued",
             "error": None,
@@ -27,9 +29,28 @@ class JobStore:
             "outputs": {},
             "summary": {},
         }
+        record.update(extra)
         with self._lock:
             self._jobs[job_id] = record
         return record
+
+    def list_all(
+        self,
+        *,
+        status: str | None = None,
+        limit: int = 50,
+        offset: int = 0,
+    ) -> tuple[list[dict[str, Any]], int]:
+        with self._lock:
+            records = [dict(r) for r in self._jobs.values()]
+
+        if status is not None:
+            records = [r for r in records if r.get("status") == status]
+
+        records.sort(key=lambda r: r.get("created_at") or "", reverse=True)
+        total = len(records)
+        page = records[offset : offset + limit]
+        return page, total
 
     def get(self, job_id: str) -> dict[str, Any] | None:
         with self._lock:
