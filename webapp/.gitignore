@@ -1,2 +1,5 @@
 storage/jobs/*
 !storage/jobs/.gitkeep
+
+frontend/node_modules/
+frontend/.next/

@@ -8,6 +8,8 @@ FastAPI service that accepts four MRI sequences (T1, T2, T1ce, FLAIR) as NIfTI u
 
 A React frontend can be added later; CORS is preconfigured for `localhost:3000` and `localhost:5173`.
 
+A React frontend lives in `frontend/` (Next.js + shadcn/ui). See [frontend/README.md](frontend/README.md).
+
 ## Setup
 
 From the repository root:
