@@ -56,7 +56,7 @@ medsiglip_model_id: google/medsiglip-448
 medsiglip_image_size: 448
 medsiglip_fp16: true
 medsiglip_embed_batch_size: 8
-hf_token: null
+hf_token: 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
 
 embed_batch_size: 32
 embed_image_size: 224
@@ -74,6 +74,7 @@ output_label_remap:
   "4": 3
 
 jobs_dir: "webapp/storage/jobs"
+db_path: "webapp/storage/jobs.db"
 upload_max_mb: 512
 
 cors_origins:

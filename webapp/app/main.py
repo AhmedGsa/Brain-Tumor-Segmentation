@@ -33,7 +33,7 @@ async def lifespan(app: FastAPI):
     jobs_dir.mkdir(parents=True, exist_ok=True)
 
     app.state.settings = settings
-    app.state.jobs = JobStore()
+    app.state.jobs = JobStore(settings["db_path"])
     app.state.engine = SegmentationEngine(settings)
     app.state.executor = ThreadPoolExecutor(max_workers=1)
 

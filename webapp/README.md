@@ -89,7 +89,8 @@ curl -OJ "http://localhost:8000/api/v1/jobs/{job_id}/files/segmentation.nii.gz"
 
 ## Notes
 
-- Models and support pools load on the first job (or call `GET /health` after startup to trigger warmup manually via a future endpoint).
+- Models and support pools load on the first job.
 - Jobs run in a single-worker thread pool to avoid GPU contention.
-- Upload limit defaults to 512 MB per file (`upload_max_mb` in config).
-- Job artifacts are stored under `webapp/storage/jobs/{job_id}/`.
+- Job metadata is persisted in SQLite (`db_path` in config, default `webapp/storage/jobs.db`).
+- Job artifacts (NIfTI outputs) are stored under `webapp/storage/jobs/{job_id}/`.
+- Jobs stuck in `queued` or `running` when the server restarts are marked `failed`.

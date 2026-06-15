@@ -33,6 +33,10 @@ def load_settings(config_path: Path | None = None) -> dict[str, Any]:
     if not Path(jobs_dir).is_absolute():
         cfg["jobs_dir"] = str((root / jobs_dir).resolve())
 
+    db_path = cfg.get("db_path", "webapp/storage/jobs.db")
+    if not Path(db_path).is_absolute():
+        cfg["db_path"] = str((root / db_path).resolve())
+
     cfg["support_case_ids"] = [str(x) for x in cfg.get("support_case_ids", [])]
     cfg["modalities"] = list(cfg.get("modalities", ["t1", "t2", "flair", "t1ce"]))
     cfg["tumor_parts"] = [str(p) for p in cfg.get("tumor_parts", ["1", "2", "4"])]
