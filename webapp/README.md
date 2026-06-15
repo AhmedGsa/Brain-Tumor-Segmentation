@@ -15,9 +15,11 @@ A React frontend lives in `frontend/` (Next.js + shadcn/ui). See [frontend/READM
 From the repository root:
 
 ```bash
+pip install -r requirements.txt
 pip install -r webapp/requirements.txt
-# plus repo dependencies (torch, nibabel, transformers, etc.)
 ```
+
+`sentencepiece` is required for MedSigLIP (SigLIP tokenizer). If segmentation fails with a SentencePiece error, run `pip install sentencepiece` in the same Python env as uvicorn.
 
 Edit `webapp/config.yaml` if needed (checkpoint path, support slices, fusion weights).
 

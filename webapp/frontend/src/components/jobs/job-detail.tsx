@@ -16,11 +16,13 @@ import {
 } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
 import { Separator } from "@/components/ui/separator";
+import { SliceViewer } from "@/components/viewer/slice-viewer";
 import { getJob, resolveOutputUrl } from "@/lib/api";
 import { formatDateTime } from "@/lib/format";
 import type { SegmentJob } from "@/lib/types";
 
 const OUTPUT_LABELS: Record<string, string> = {
+  reference_mri: "Reference MRI (FLAIR)",
   segmentation: "Segmentation mask",
   whole_tumour_probability: "Whole tumour probability",
   necrosis_probability: "Necrosis probability",
@@ -149,6 +151,17 @@ export function JobDetailView({ jobId }: { jobId: string }) {
 
       {job.status === "completed" && (
         <>
+          {job.outputs.segmentation && (
+            <SliceViewer
+              mriUrl={
+                job.outputs.reference_mri ??
+                `/api/v1/jobs/${job.job_id}/files/reference_mri.nii.gz`
+              }
+              segmentationUrl={job.outputs.segmentation}
+              wtProbabilityUrl={job.outputs.whole_tumour_probability ?? null}
+            />
+          )}
+
           <Card className="border-border/80 shadow-sm">
             <CardHeader>
               <CardTitle className="text-base">Downloads</CardTitle>
@@ -157,7 +170,9 @@ export function JobDetailView({ jobId }: { jobId: string }) {
               </CardDescription>
             </CardHeader>
             <CardContent className="grid gap-2">
-              {Object.entries(job.outputs).map(([key, path]) => (
+              {Object.entries(job.outputs)
+                .filter(([key]) => key !== "reference_mri")
+                .map(([key, path]) => (
                 <ButtonAnchor
                   key={key}
                   href={resolveOutputUrl(path)}

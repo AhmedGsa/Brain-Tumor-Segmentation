@@ -214,7 +214,15 @@ async def download_job_file(request: Request, job_id: str, filename: str) -> Fil
         raise HTTPException(status_code=409, detail="Job not completed yet.")
 
     safe_name = _safe_filename(filename)
-    path = Path(request.app.state.settings["jobs_dir"]) / job_id / "output" / safe_name
+    job_dir = Path(request.app.state.settings["jobs_dir"]) / job_id
+    path = job_dir / "output" / safe_name
+    if not path.is_file() and safe_name == "reference_mri.nii.gz":
+        case_id = record.get("case_id")
+        if case_id:
+            wt_mod = str(request.app.state.settings.get("wt_modality", "flair"))
+            legacy = job_dir / "nifti" / case_id / f"{case_id}_{wt_mod}.nii.gz"
+            if legacy.is_file():
+                path = legacy
     if not path.is_file():
         raise HTTPException(status_code=404, detail="File not found.")
 

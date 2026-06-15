@@ -294,6 +294,12 @@ class SegmentationEngine:
             p_path = out_dir / f"{pname}_probability.nii.gz"
             nib.save(nib.Nifti1Image(parts_vol[part].astype(np.float32), affine), str(p_path))
 
+        ref_mod = str(cfg.get("wt_modality", "flair"))
+        ref_src = nifti_dir / f"{case_id}_{ref_mod}.nii.gz"
+        ref_mri_path = out_dir / "reference_mri.nii.gz"
+        if ref_src.is_file():
+            shutil.copy2(ref_src, ref_mri_path)
+
         summary = {
             "case_id": case_id,
             "original_shape": list(orig_shape),
@@ -312,9 +318,7 @@ class SegmentationEngine:
         with open(out_dir / "summary.json", "w", encoding="utf-8") as f:
             json.dump(summary, f, indent=2)
 
-        return {
-            "summary": summary,
-            "outputs": {
+        outputs: dict[str, str] = {
                 "segmentation": str(label_path),
                 "whole_tumour_probability": str(wt_prob_path),
                 **{
@@ -323,6 +327,12 @@ class SegmentationEngine:
                     )
                     for p in tumor_parts
                 },
-            },
+            }
+        if ref_mri_path.is_file():
+            outputs["reference_mri"] = str(ref_mri_path)
+
+        return {
+            "summary": summary,
+            "outputs": outputs,
             "slice_meta": slice_meta,
         }

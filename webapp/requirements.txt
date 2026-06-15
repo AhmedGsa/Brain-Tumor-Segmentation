@@ -2,3 +2,9 @@ fastapi>=0.110.0
 uvicorn[standard]>=0.27.0
 python-multipart>=0.0.9
 PyYAML>=6.0
+
+# MedSigLIP / transformers (also install repo root requirements.txt for torch, etc.)
+sentencepiece>=0.2.0
+protobuf>=3.20
+transformers>=4.45
+huggingface_hub
