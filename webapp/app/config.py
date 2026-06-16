@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 from typing import Any
 
@@ -46,6 +47,10 @@ def load_settings(config_path: Path | None = None) -> dict[str, Any]:
     }
     cfg["output_label_remap"] = {str(k): int(v) for k, v in cfg.get("output_label_remap", {}).items()}
     cfg["part_priority"] = [str(p) for p in cfg.get("part_priority", ["2", "1", "4"])]
-    cfg["cors_origins"] = list(cfg.get("cors_origins", ["http://localhost:3000", "http://localhost:5173"]))
+    cors_origins = list(cfg.get("cors_origins", ["http://localhost:3000", "http://localhost:5173"]))
+    extra = os.environ.get("CORS_ORIGINS", "").strip()
+    if extra:
+        cors_origins.extend(x.strip() for x in extra.split(",") if x.strip())
+    cfg["cors_origins"] = cors_origins
     cfg["upload_max_mb"] = int(cfg.get("upload_max_mb", 512))
     return cfg

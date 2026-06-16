@@ -13,6 +13,7 @@ const API_BASE =
 async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(`${API_BASE}${path}`, {
     ...init,
+    ...(typeof window === "undefined" ? { cache: "no-store" as RequestCache } : {}),
     headers: {
       ...(init?.headers ?? {}),
     },

@@ -1,6 +1,6 @@
 import { Cpu, Layers, PlusCircle, Scan } from "lucide-react";
 
-import { JobsTable } from "@/components/jobs/jobs-table";
+import { JobsListClient } from "@/components/jobs/jobs-list-client";
 import { AppShell } from "@/components/layout/app-shell";
 import { ButtonLink } from "@/components/ui/button-link";
 import {
@@ -126,7 +126,11 @@ export default async function DashboardPage() {
               View all
             </ButtonLink>
           </div>
-          <JobsTable jobs={jobs} />
+          <JobsListClient
+            initialJobs={jobs}
+            limit={8}
+            showRefreshButton={false}
+          />
         </section>
       </div>
     </AppShell>
