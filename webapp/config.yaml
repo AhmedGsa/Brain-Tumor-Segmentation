@@ -79,4 +79,6 @@ upload_max_mb: 512
 
 cors_origins:
   - "http://localhost:3000"
+  - "http://localhost:4001"
   - "http://193.194.91.134:4001"
+  - "http://193.194.91.134:44034"
