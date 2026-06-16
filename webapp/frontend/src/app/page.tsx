@@ -59,7 +59,8 @@ export default async function DashboardPage() {
                 API not reachable
               </CardTitle>
               <CardDescription>
-                Start the FastAPI server on port 8000, then refresh this page.
+                Ensure the FastAPI server is running, then rebuild the frontend if you
+                changed API URLs (<code className="text-xs">npm run build</code>).
               </CardDescription>
             </CardHeader>
             <CardContent className="font-mono text-xs text-muted-foreground">

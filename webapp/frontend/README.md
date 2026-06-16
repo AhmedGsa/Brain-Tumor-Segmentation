@@ -23,7 +23,7 @@ npm install
 npm run dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000).
+Open [http://localhost:4001](http://localhost:4001).
 
 Start the API in another terminal:
 
@@ -43,11 +43,20 @@ uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
 
 ## Configuration
 
-| Variable | Default | Description |
-|----------|---------|-------------|
-| `NEXT_PUBLIC_API_URL` | `http://127.0.0.1:8000` | FastAPI base URL |
+| Variable | Description |
+|----------|-------------|
+| `API_INTERNAL_URL` | Uvicorn URL on the **same machine** (e.g. `http://127.0.0.1:44033`). Used for SSR and Next.js API rewrites. **Required on VPS.** |
+| `NEXT_PUBLIC_API_URL` | Optional public API URL for the browser. If unset, the browser uses same-origin paths (`/health`, `/api/v1/...`) proxied by Next.js. |
 
-CORS on the API must include `http://localhost:3000` (already set in `webapp/config.yaml`).
+**VPS example** (`webapp/frontend/.env.local`):
+
+```env
+API_INTERNAL_URL=http://127.0.0.1:44033
+```
+
+After any change: `npm run build` then restart `npm start`.
+
+CORS on the API must include your frontend origin in `webapp/config.yaml` (e.g. `http://193.194.91.134:4001`) if you set `NEXT_PUBLIC_API_URL` to the public API host.
 
 ## Build
 
