@@ -6,7 +6,8 @@ __pycache__/
 all_legacy_scores (1).csv
 all_scores (1).csv
 numbered_folders.txt
-# data
+
+# data & experiment outputs (large — keep local or on shared storage)
 data/
 output/
 output_parts/
@@ -16,6 +17,12 @@ submission/
 submission_previews/
 submission_casewise_dice_vs_lesionwise.csv
 submission_casewise_scores_unified.csv
+message*.txt
+submission_preview_index.csv
+
+# new large binaries should not be committed (historical files may remain in git)
+results/**/*.nii.gz
+checkpoints/*.pt
 # C extensions
 *.so
 

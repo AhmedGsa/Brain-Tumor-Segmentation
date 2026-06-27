@@ -1,5 +1,5 @@
 # UniverSeg - Per-part all-sequence fusion (embed + diverse)
-# Run notebooks/universeg-predict-parts-embed-diverse-allseq-fusion.ipynb
+# Run notebooks/legacy/misc/universeg-predict-parts-embed-diverse-allseq-fusion.ipynb
 # Requires data/slices_flair, data/slices_t1ce, data/slices_t2, data/slices_t1 with masks_1/masks_2/masks_4.
 
 slices_base: "./data"

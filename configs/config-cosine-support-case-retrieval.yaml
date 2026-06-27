@@ -1,5 +1,5 @@
 # UniverSeg – Case-level retrieval then slice-level support (maxdist-style)
-# Run notebooks/universeg-predict-cosine-support-case.ipynb
+# Run notebooks/legacy/cosine-support/universeg-predict-cosine-support-case.ipynb
 #
 # 1) Cosine similarity between whole-volume embeddings (mean of L2-normalized slice vectors).
 # 2) Top top_n_cases patients from support_case_ids (excluding the query if listed there).

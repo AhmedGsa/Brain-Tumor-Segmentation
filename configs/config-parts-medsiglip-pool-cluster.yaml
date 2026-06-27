@@ -1,5 +1,5 @@
 # UniverSeg - Per-part segmentation with MedSigLIP + pool-level k-means diversity
-# Run notebooks/universeg-predict-parts-medsiglip-pool-cluster.ipynb
+# Run notebooks/03-tumor-parts/universeg-predict-parts-medsiglip-pool-cluster.ipynb
 #
 # Same logic as config-cosine-support-medsiglip-pool-cluster.yaml (whole tumor),
 # but applied independently to each tumor part using the per-part masks
@@ -94,7 +94,7 @@ medsiglip_model_id: google/medsiglip-448
 medsiglip_image_size: 448
 embed_batch_size: 8
 medsiglip_fp16: true
-hf_token: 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
+hf_token: null  # use HF_TOKEN env var or huggingface-cli login
 
 # ---- Outputs ----
 save_predictions: true

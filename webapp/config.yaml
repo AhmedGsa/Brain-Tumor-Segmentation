@@ -56,7 +56,7 @@ medsiglip_model_id: google/medsiglip-448
 medsiglip_image_size: 448
 medsiglip_fp16: true
 medsiglip_embed_batch_size: 8
-hf_token: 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
+hf_token: null  # use HF_TOKEN env var or huggingface-cli login
 
 embed_batch_size: 32
 embed_image_size: 224

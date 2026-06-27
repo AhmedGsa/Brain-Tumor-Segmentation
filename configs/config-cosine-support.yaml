@@ -1,6 +1,6 @@
 # UniverSeg – Cosine-based per-slice support selection
 # For each query slice: 10 closest support slices (cosine similarity) + 2 previous predicted slices.
-# Run notebooks/universeg-predict-cosine-support.ipynb
+# Run notebooks/legacy/cosine-support/universeg-predict-cosine-support.ipynb
 
 slices_dir: "./data/slices"
 checkpoint: "checkpoints/universeg_v1_nf64_ss64_STA.pt"

@@ -1,5 +1,5 @@
 # UniverSeg – Per-part embed-diverse (multimodal) with WT-proxy mask for *query* ResNet embeddings
-# Notebook: notebooks/universeg-predict-parts-embed-diverse-multimodal-wt-proxy-mask-resnet.ipynb
+# Notebook: notebooks/03-tumor-parts/universeg-predict-parts-embed-diverse-multimodal-wt-proxy-mask-resnet.ipynb
 #
 # Pipeline:
 # 1) Whole tumor (WT) is predicted first on FLAIR slices using MedSigLIP + pool-cluster support
@@ -98,7 +98,7 @@ medsiglip_model_id: google/medsiglip-448
 medsiglip_image_size: 448
 wt_embed_batch_size: 8
 medsiglip_fp16: true
-hf_token: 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
+hf_token: null  # use HF_TOKEN env var or huggingface-cli login
 
 save_predictions: true
 save_combined_label_volume: true

@@ -53,4 +53,10 @@ def load_settings(config_path: Path | None = None) -> dict[str, Any]:
         cors_origins.extend(x.strip() for x in extra.split(",") if x.strip())
     cfg["cors_origins"] = cors_origins
     cfg["upload_max_mb"] = int(cfg.get("upload_max_mb", 512))
+    token = (
+        cfg.get("hf_token")
+        or os.environ.get("HF_TOKEN")
+        or os.environ.get("HUGGING_FACE_HUB_TOKEN")
+    )
+    cfg["hf_token"] = token.strip() if isinstance(token, str) and token.strip() else None
     return cfg

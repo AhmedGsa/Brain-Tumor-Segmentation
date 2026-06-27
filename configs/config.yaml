@@ -1,5 +1,5 @@
 # UniverSeg Prediction Configuration
-# Edit this file to set up your support and query cases, then run notebooks/universeg-predict.ipynb
+# Edit this file to set up your support and query cases, then run notebooks/legacy/misc/universeg-predict.ipynb
 
 # Paths (relative to repository root)
 slices_dir: "./data/slices"

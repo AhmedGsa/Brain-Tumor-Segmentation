@@ -6,9 +6,9 @@ FastAPI service that accepts four MRI sequences (T1, T2, T1ce, FLAIR) as NIfTI u
 - **Subregions (necrosis, edema, enhancing):** ResNet embed-diverse per modality + weighted fusion
 - **Output:** BraTS-style label map (`0` background, `1` necrosis, `2` edema, `3` enhancing) plus probability maps
 
-A React frontend can be added later; CORS is preconfigured for `localhost:3000` and `localhost:5173`.
-
 A React frontend lives in `frontend/` (Next.js + shadcn/ui). See [frontend/README.md](frontend/README.md).
+
+**Handoff / deployment:** [../docs/HANDOFF.md](../docs/HANDOFF.md) and [../docs/deployment.md](../docs/deployment.md).
 
 ## Setup
 
@@ -22,6 +22,8 @@ pip install -r webapp/requirements.txt
 `sentencepiece` is required for MedSigLIP (SigLIP tokenizer). If segmentation fails with a SentencePiece error, run `pip install sentencepiece` in the same Python env as uvicorn.
 
 Edit `webapp/config.yaml` if needed (checkpoint path, support slices, fusion weights).
+
+Set `HF_TOKEN` in the environment for MedSigLIP (or use `huggingface-cli login`). Do not commit tokens.
 
 Ensure support slice archives exist under `data/slices_{modality}/` and the UniverSeg checkpoint is available.
 

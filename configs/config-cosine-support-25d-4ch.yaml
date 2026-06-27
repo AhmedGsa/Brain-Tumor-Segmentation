@@ -1,5 +1,5 @@
 # UniverSeg - Cosine support with 2.5D context and 4 modalities
-# Run notebooks/universeg-predict-cosine-support-25d-4ch.ipynb
+# Run notebooks/legacy/cosine-support/universeg-predict-cosine-support-25d-4ch.ipynb
 
 # Base directory containing modality slice folders:
 #   slices_flair, slices_t1, slices_t1ce, slices_t2

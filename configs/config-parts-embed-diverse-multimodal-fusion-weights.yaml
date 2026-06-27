@@ -1,6 +1,6 @@
 # Per-part segmentation on all MRI sequences, then weighted fusion of probability maps.
-# Run brats-slice-pipeline-multimodal.ipynb first.
-# Notebook: notebooks/universeg-predict-parts-embed-diverse-multimodal-fusion-weights.ipynb
+# Run notebooks/01-data-prep/brats-slice-pipeline-multimodal.ipynb first.
+# Notebook: notebooks/03-tumor-parts/universeg-predict-parts-embed-diverse-multimodal-fusion-weights.ipynb
 
 slices_base: "./data"
 checkpoint: "checkpoints/universeg_v1_nf64_ss64_STA.pt"

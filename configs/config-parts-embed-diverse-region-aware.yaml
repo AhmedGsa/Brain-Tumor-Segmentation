@@ -1,5 +1,5 @@
 # UniverSeg – Per-part (multi-modality) + region-aware support selection
-# Run notebooks/universeg-predict-parts-embed-diverse-region-aware.ipynb
+# Run notebooks/03-tumor-parts/universeg-predict-parts-embed-diverse-region-aware.ipynb
 # Requires masks_1, masks_2, masks_4 in each npz (multimodal slice pipeline).
 
 slices_base: "./data"

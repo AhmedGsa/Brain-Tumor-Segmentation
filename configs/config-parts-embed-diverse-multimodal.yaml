@@ -1,7 +1,7 @@
 # UniverSeg – Per-part (multi-modality) with embedding similarity + k-means diversity
 # Same support selection as config-cosine-support-embed-diverse.yaml, but for each BraTS part (1,2,4)
 # using masks_{part} and the sequence in part_modality (see universeg-predict-whole-patient-parts-multimodal.ipynb).
-# Run brats-slice-pipeline-multimodal.ipynb first. Then run notebooks/universeg-predict-parts-embed-diverse-multimodal.ipynb
+# Run notebooks/01-data-prep/brats-slice-pipeline-multimodal.ipynb first. Then run notebooks/03-tumor-parts/universeg-predict-parts-embed-diverse-multimodal.ipynb
 
 slices_base: "./data"
 checkpoint: "checkpoints/universeg_v1_nf64_ss64_STA.pt"

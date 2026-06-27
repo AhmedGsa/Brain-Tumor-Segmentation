@@ -1,5 +1,5 @@
 # UniverSeg - Per-part segmentation with MedSigLIP + embed-diverse (per-query k-means)
-# Run notebooks/universeg-predict-parts-medsiglip-embed-diverse.ipynb
+# Run notebooks/03-tumor-parts/universeg-predict-parts-medsiglip-embed-diverse.ipynb
 #
 # Same as config-parts-medsiglip-pool-cluster.yaml except:
 # - NO pool-level clustering.
@@ -94,7 +94,7 @@ medsiglip_model_id: google/medsiglip-448
 medsiglip_image_size: 448
 embed_batch_size: 8
 medsiglip_fp16: true
-hf_token: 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
+hf_token: null  # use HF_TOKEN env var or huggingface-cli login
 
 # ---- Outputs ----
 save_predictions: true

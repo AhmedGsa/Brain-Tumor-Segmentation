@@ -1,5 +1,5 @@
 # UniverSeg – Cosine-based per-slice support selection (with max-distance filtering)
-# Run notebooks/universeg-predict-cosine-support-maxdist.ipynb
+# Run notebooks/legacy/cosine-support/universeg-predict-cosine-support-maxdist.ipynb
 
 slices_dir: "./data/slices"
 checkpoint: "checkpoints/universeg_v1_nf64_ss64_STA.pt"

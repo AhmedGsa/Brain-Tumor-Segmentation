@@ -1,5 +1,5 @@
 # UniverSeg - BraTS Adult Glioma Challenge submission
-# Run notebooks/universeg-brats-submission.ipynb
+# Run notebooks/04-submission/universeg-brats-submission.ipynb
 #
 # Pipeline:
 #   1. Slice every modality of every test case from `test_data_dir` on the fly
@@ -344,7 +344,7 @@ embed_batch_size: 8
 medsiglip_fp16: true
 # Optional Hugging Face token. Prefer setting HF_TOKEN env var or running
 # `huggingface-cli login` instead of hard-coding here.
-hf_token: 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
+hf_token: null  # use HF_TOKEN env var or huggingface-cli login
 
 # ---- Outputs ----
 save_intermediate_npz: true     # save (pred_128, pred_vol) per case in submission_dir

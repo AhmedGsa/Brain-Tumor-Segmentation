@@ -1,6 +1,6 @@
 # UniverSeg Whole-Patient Support Configuration
 # Support = slices from one or more patients. Query = other patient(s).
-# Run notebooks/universeg-predict-whole-patient.ipynb
+# Run notebooks/legacy/whole-patient/universeg-predict-whole-patient.ipynb
 
 # Paths
 slices_dir: "./data/slices"

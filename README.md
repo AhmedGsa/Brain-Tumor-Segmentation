@@ -1,89 +1,120 @@
-# UniverSeg: Universal Medical Image Segmentation
+# UniverSeg — BraTS glioma segmentation (PFE project)
 
-### [Project Page](https://universeg.csail.mit.edu) | [Paper](http://arxiv.org/abs/2304.06131)
+Few-shot brain tumor segmentation built on the [MIT UniverSeg](docs/UPSTREAM_README.md) foundation. This repository contains the **research pipeline** (Jupyter notebooks + YAML configs), the **Python package** (`universeg/`), and a **production web application** (`webapp/`) for clinical-style uploads and visualization.
 
-[![Explore UniverSeg in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/drive/1TiNAgCehFdyHMJsS90V9ygUw0rLXdW0r?usp=sharing)<br>
+**Handoff guide:** start with [docs/HANDOFF.md](docs/HANDOFF.md).
 
-Official implementation of ["UniverSeg: Universal Medical Image Segmentation"](http://arxiv.org/abs/2304.06131) accepted at ICCV 2023.
+---
 
-[Victor Ion Butoi](https://victorbutoi.github.io)\*,
-[Jose Javier Gonzalez Ortiz](https://josejg.com)\*,
-[Tianyu Ma](https://www.linkedin.com/in/tianyu-ma-472219174/),
-[Mert R. Sabuncu](https://sabuncu.engineering.cornell.edu/),
-[John Guttag](https://people.csail.mit.edu/guttag/),
-[Adrian V. Dalca](http://www.mit.edu/~adalca/),  
- \*denotes equal contribution
+## What this project does
 
- 
+1. **Prepare data** — convert BraTS multimodal NIfTI volumes into 2D slice archives (`data/slices_{modality}/`).
+2. **Select support slices** — embedding-based retrieval (ResNet or MedSigLIP) with diversity / clustering strategies.
+3. **Run UniverSeg** — frozen checkpoint, few-shot inference per query case.
+4. **Fuse subregions** — necrosis, edema, enhancing core via weighted multimodal fusion.
+5. **Submit & evaluate** — BraTS-style NIfTI outputs, Dice metrics, comparison with nnU-Net baselines.
+6. **Serve via web UI** — upload T1/T2/T1ce/FLAIR, track jobs, view slices, download results.
 
-![network](https://raw.githubusercontent.com/JJGO/UniverSeg/gh-pages/assets/images/network-architecture.png)
+---
 
-Given a new segmentation task (e.g. new biomedical domain, new image type, new region of interest, etc), most existing strategies involve training or fine-tuning a segmentation model that takes an image input and outputs the segmentation map.    
-
-This process works well in machine-learning labs, but is challenging in many applied settings, such as for scientists or clinical researchers who drive important scientific questions, but often lack the machine-learning expertiese and computational resources necessary.
-
-UniverSeg enables users to tackle a new segmentation task **without the need to train or fine-tune a model**, removing the requirement for ML experience and computational burden. The key idea is to have a single global model which adapts to a new segmentation task at inference based on an input example set.
-
-
-
-## Getting Started
-
-The universeg architecture is described in the [`model.py`](https://github.com/JJGO/UniverSeg/blob/main/universeg/model.py#L125) file.
-We provide model weights a part of our [release](https://github.com/JJGO/UniverSeg/releases/tag/weights).
-
-To instantiate the UniverSeg model (and optionally use provided weights):
-
-```python
-from universeg import universeg
-
-model = universeg(pretrained=True)
-
-# To perform a prediction (where B=batch, S=support, H=height, W=width)
-prediction = model(
-    target_image,        # (B, 1, H, W)
-    support_images,      # (B, S, 1, H, W)
-    support_labels,      # (B, S, 1, H, W)
-) # -> (B, 1, H, W)
+## Repository layout
 
 ```
-
-For all inputs ensure that pixel values are min-max normalized to the $[0,1]$ range and that the spatial dimensions are $(H, W) = (128, 128)$.
-
-We provide a jupyter notebook with a tutorial and examples of how to do inference using UniverSeg: [Google colab](https://colab.research.google.com/drive/1TiNAgCehFdyHMJsS90V9ygUw0rLXdW0r?usp=sharing) | [Nbviewer](https://nbviewer.org/github/JJGO/UniverSeg/blob/gh-pages/jupyter/UniverSeg_demo.ipynb#).
-
-
-## Installation
-
-You can install `universeg` in two ways:
-
-- **With pip**:
-
-```shell
-pip install git+https://github.com/JJGO/UniverSeg.git
+├── universeg/          # Core Python package (model + inference utilities)
+├── webapp/             # FastAPI API + Next.js frontend
+├── notebooks/          # Notebooks by approach (01-data-prep … 06-analysis, legacy/)
+├── configs/            # YAML configs — one per notebook (see configs/README.md)
+├── scripts/            # Notebook generators + CLI helpers
+├── checkpoints/        # UniverSeg weights (see checkpoints/README.md)
+├── results/            # Submission outputs & baseline predictions
+├── data/               # Local only (gitignored) — BraTS slices & raw volumes
+└── docs/               # Thesis, deployment, handoff documentation
 ```
 
-- **Manually**: Cloning it and installing dependencies
+---
 
-```shell
-git clone https://github.com/JJGO/UniverSeg
-python -m pip install -r ./UniverSeg/requirements.txt
-export PYTHONPATH="$PYTHONPATH:$(realpath ./UniverSeg)"
+## Quick start
+
+### 1. Environment
+
+```bash
+python -m venv .venv
+.venv\Scripts\activate        # Windows
+pip install -r requirements.txt
+pip install -r webapp/requirements.txt
+pip install sentencepiece     # required for MedSigLIP
+cp .env.example .env          # set HF_TOKEN for MedSigLIP
 ```
 
+### 2. Required artifacts (not in git)
 
-## Citation
+| Path | Description |
+|------|-------------|
+| `checkpoints/universeg_v1_nf64_ss64_STA.pt` | Frozen UniverSeg weights |
+| `data/slices_{t1,t2,t1ce,flair}/` | Support & query slice archives |
+| `HF_TOKEN` | Hugging Face token for `google/medsiglip-448` |
 
-If you find our work or any of our materials useful, please cite our paper:
+See [docs/data-layout.md](docs/data-layout.md) for the full data directory structure.
+
+### 3. Web application (recommended entry point for demos)
+
+```bash
+# Terminal 1 — API
+cd webapp
+uvicorn app.main:app --host 0.0.0.0 --port 8000
+
+# Terminal 2 — frontend
+cd webapp/frontend
+cp .env.local.example .env.local
+npm install && npm run dev
 ```
- @article{butoi2023universeg,
-  title={UniverSeg: Universal Medical Image Segmentation},
-  author={Victor Ion Butoi* and Jose Javier Gonzalez Ortiz* and Tianyu Ma and Mert R. Sabuncu and John Guttag and Adrian V. Dalca},
-  journal={International Conference on Computer Vision},
-  year={2023}
-}
-```
+
+Open http://localhost:4001. API docs: http://localhost:8000/docs.
+
+Production deployment: [docs/deployment.md](docs/deployment.md).
+
+### 4. Notebooks (research / reproduction)
+
+Canonical run order is documented in [docs/notebook-index.md](docs/notebook-index.md).
+
+Typical flow:
+
+1. `notebooks/01-data-prep/brats-slice-pipeline-multimodal.ipynb`
+2. `notebooks/04-submission/universeg-brats-submission.ipynb` (frozen production pipeline)
+3. `notebooks/05-evaluation/universeg-final-evaluation-validation.ipynb`
+
+Each notebook loads a matching config from `configs/`.
+
+---
+
+## Key documentation
+
+| Document | Contents |
+|----------|----------|
+| [docs/HANDOFF.md](docs/HANDOFF.md) | Full handoff guide for the next team |
+| [docs/notebook-index.md](docs/notebook-index.md) | Notebook ↔ config mapping |
+| [docs/data-layout.md](docs/data-layout.md) | Required data directories |
+| [docs/deployment.md](docs/deployment.md) | VPS / production architecture |
+| [docs/thesis/thesis-table-of-contents.md](docs/thesis/thesis-table-of-contents.md) | Thesis outline aligned with this repo |
+| [webapp/README.md](webapp/README.md) | API reference |
+| [webapp/frontend/README.md](webapp/frontend/README.md) | Frontend setup |
+
+---
 
 ## Licenses
 
-- **Code** is released under [Apache 2.0 license](LICENSE)
-- **Model Weights** are released under [OpenRAIL++-M license](LICENSE-model). According to the usage restriction the model must be only used for research purposes.
+- Upstream UniverSeg code: MIT — see [LICENSE](LICENSE) and [docs/UPSTREAM_README.md](docs/UPSTREAM_README.md).
+- Model weights: separate license — see [LICENSE-model](LICENSE-model).
+
+---
+
+## Citation (upstream UniverSeg)
+
+```bibtex
+@inproceedings{butoi2023universeg,
+  title={UniverSeg: Universal Medical Image Segmentation},
+  author={Butoi, Victor Ion and Gonzalez Ortiz, Jose Javier and Ma, Tianyu and Sabuncu, Mert R and Guttag, John and Dalca, Adrian V},
+  booktitle={ICCV},
+  year={2023}
+}
+```

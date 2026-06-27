@@ -1,5 +1,5 @@
 # UniverSeg – Embedding similarity + k-means diversity (combined)
-# Run notebooks/universeg-predict-cosine-support-embed-diverse.ipynb
+# Run notebooks/legacy/cosine-support/universeg-predict-cosine-support-embed-diverse.ipynb
 #
 # 1) Precompute ResNet (or custom) embeddings for the support pool.
 # 2) Per query slice: cosine similarity in embedding space (not raw pixels).

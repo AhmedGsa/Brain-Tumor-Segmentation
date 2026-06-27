@@ -1,9 +1,9 @@
-"""Generate notebooks/universeg-final-evaluation-medullo.ipynb"""
+"""Generate notebooks/05-evaluation/universeg-final-evaluation-medullo.ipynb"""
 import json
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-OUT = ROOT / "notebooks" / "universeg-final-evaluation-medullo.ipynb"
+OUT = ROOT / "notebooks" / "05-evaluation" / "universeg-final-evaluation-medullo.ipynb"
 
 
 def code(s):

@@ -1,5 +1,5 @@
 # Final evaluation on BraTS validation data (test_data_dir).
-# Notebook: notebooks/universeg-final-evaluation-validation.ipynb
+# Notebook: notebooks/05-evaluation/universeg-final-evaluation-validation.ipynb
 #
 # Same frozen pipeline as GLI final eval:
 #   - Whole tumour: MedSigLIP + pool-cluster on FLAIR
@@ -86,7 +86,7 @@ medsiglip_image_size: 448
 medsiglip_fp16: true
 medsiglip_embed_batch_size: 8
 # Prefer HF_TOKEN env var or `huggingface-cli login`.
-hf_token: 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
+hf_token: null  # use HF_TOKEN env var or huggingface-cli login
 
 embed_batch_size: 32
 embed_image_size: 224

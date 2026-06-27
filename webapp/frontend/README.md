@@ -13,11 +13,11 @@ Built with **Next.js 16**, **Tailwind CSS v4**, and **shadcn/ui**.
 
 ```bash
 cd webapp/frontend
-cp .env.local.example .env.local   # or edit .env.local
+cp .env.local.example .env.local
 npm install
 ```
 
-## Run
+## Run (development)
 
 ```bash
 npm run dev
@@ -45,18 +45,17 @@ uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
 
 | Variable | Description |
 |----------|-------------|
-| `API_INTERNAL_URL` | Uvicorn URL on the **same machine** (e.g. `http://127.0.0.1:44033`). Used for SSR and Next.js API rewrites. **Required on VPS.** |
-| `NEXT_PUBLIC_API_URL` | Optional public API URL for the browser. If unset, the browser uses same-origin paths (`/health`, `/api/v1/...`) proxied by Next.js. |
+| `NEXT_PUBLIC_API_URL` | API base URL for browser and server (e.g. `http://127.0.0.1:8000`) |
 
 **VPS example** (`webapp/frontend/.env.local`):
 
 ```env
-API_INTERNAL_URL=http://127.0.0.1:44033
+NEXT_PUBLIC_API_URL=http://193.194.91.134:44033
 ```
 
 After any change: `npm run build` then restart `npm start`.
 
-CORS on the API must include your frontend origin in `webapp/config.yaml` (e.g. `http://193.194.91.134:4001`) if you set `NEXT_PUBLIC_API_URL` to the public API host.
+Add your frontend origin to `webapp/config.yaml` → `cors_origins` (e.g. `http://193.194.91.134:44034`).
 
 ## Build
 
@@ -64,3 +63,5 @@ CORS on the API must include your frontend origin in `webapp/config.yaml` (e.g. 
 npm run build
 npm start
 ```
+
+Production deployment: [../docs/deployment.md](../docs/deployment.md).

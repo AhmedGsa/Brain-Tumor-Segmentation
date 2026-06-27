@@ -1,5 +1,5 @@
 # UniverSeg – MedSigLIP embeddings + pool-level k-means diversity
-# Run notebooks/universeg-predict-cosine-support-medsiglip-pool-cluster.ipynb
+# Run notebooks/02-whole-tumor/universeg-predict-cosine-support-medsiglip-pool-cluster.ipynb
 #
 # Same logic as config-cosine-support-embed-diverse.yaml with pool-level
 # clustering (clustering performed once on the whole support pool, not per
@@ -85,7 +85,7 @@ medsiglip_image_size: 448
 embed_batch_size: 8
 # Optional Hugging Face token. Prefer setting the HF_TOKEN environment
 # variable or running `huggingface-cli login`. Leave null to use cached creds.
-hf_token: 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
+hf_token: null  # use HF_TOKEN env var or huggingface-cli login
 # If true, fall back to fp16 weights when CUDA is available (saves VRAM).
 medsiglip_fp16: true
 

@@ -1,5 +1,5 @@
 # Medulloblastoma cohort — same pipeline as validation single-case eval.
-# Notebook: notebooks/universeg-final-evaluation-medullo.ipynb
+# Notebook: notebooks/05-evaluation/universeg-final-evaluation-medullo.ipynb
 
 query_data_dir: "./data"
 support_data_dir: "./data"
@@ -78,7 +78,7 @@ medsiglip_model_id: google/medsiglip-448
 medsiglip_image_size: 448
 medsiglip_fp16: true
 medsiglip_embed_batch_size: 8
-hf_token: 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
+hf_token: null  # use HF_TOKEN env var or huggingface-cli login
 
 embed_batch_size: 32
 embed_image_size: 224

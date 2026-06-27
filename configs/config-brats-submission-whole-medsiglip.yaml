@@ -1,5 +1,5 @@
 # UniverSeg - Whole tumor only submission (MedSigLIP + pool-level k-means diversity)
-# Run notebooks/universeg-brats-submission-whole-medsiglip.ipynb
+# Run notebooks/04-submission/universeg-brats-submission-whole-medsiglip.ipynb
 
 test_data_dir: "./test_data"          # raw test case folders
 support_data_dir: "./data"            # raw training/support cases
@@ -62,7 +62,7 @@ medsiglip_model_id: google/medsiglip-448
 medsiglip_image_size: 448
 embed_batch_size: 8
 medsiglip_fp16: true
-hf_token: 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
+hf_token: null  # use HF_TOKEN env var or huggingface-cli login
 
 # Optional artifacts
 save_intermediate_npz: true

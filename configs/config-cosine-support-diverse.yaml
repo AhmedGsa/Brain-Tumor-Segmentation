@@ -1,5 +1,5 @@
 # UniverSeg – Cosine per-slice support with k-means diversity
-# Run notebooks/universeg-predict-cosine-support-diverse.ipynb
+# Run notebooks/legacy/cosine-support/universeg-predict-cosine-support-diverse.ipynb
 #
 # Pipeline: take top-N nearest (by cosine), cluster with k-means, pick one
 # representative per cluster (highest cosine sim to query within cluster).

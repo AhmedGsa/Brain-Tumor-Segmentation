@@ -3,7 +3,7 @@ import json
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-OUT = ROOT / "notebooks" / "universeg-predict-parts-exclusive-max-fusion.ipynb"
+OUT = ROOT / "notebooks" / "03-tumor-parts" / "universeg-predict-parts-exclusive-max-fusion.ipynb"
 
 
 def code(s: str):
